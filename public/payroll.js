@@ -523,7 +523,7 @@ function payRunForm(){
   const included=()=>$$('.prl',f).filter(b=>b.querySelector('[data-inc]').checked);
   const totals=()=>{const r={lines:included().map(readLine)};const t=runTotals(r);
     $('[data-rtot]',f).innerHTML=`<div>Gross pay</div><div>${money(t.gross)}</div><div>Employee deductions</div><div>${money(t.ded)}</div><div>Employer contributions</div><div>${money(t.er)}</div><div>To CRA</div><div>${money(t.cra)}</div>${t.rq?`<div>To Revenu Québec</div><div>${money(t.rq)}</div>`:''}${t.vacAcc||t.vacOut?`<div>Vacation pay set aside</div><div>${money(r2(t.vacAcc-t.vacOut))}</div>`:''}${t.wsib?`<div>Workers’ compensation premium</div><div>${money(t.wsib)}</div>`:''}<div class="big">Net pay from bank</div><div class="big">${money(t.net)}</div>`;
-    const tb=PR.tableFor($('#rDate',f).value);$('[data-rates]',f).textContent=tb?`Rates: ${tb.label} (CRA T4127, 123rd edition).`:'';};
+    const tb=PR.tableFor($('#rDate',f).value);$('[data-rates]',f).textContent=tb?`Rates: ${tb.label} (CRA T4127, ${tb.edition||123}${tb.edition===124?'th':'rd'} edition).`:'';};
   const emps=$('[data-emps]',f);
   emps.addEventListener('input',ev=>{const box=ev.target.closest('.prl');if(!box)return;const el=ev.target;
     if(el.matches('[data-ded],[data-er],[data-x]')||(el.matches('[data-reg]')&&employee(box.dataset.emp).payType==='hourly'))el.dataset.ov='1';
@@ -547,7 +547,7 @@ function payRunForm(){
     const lines=included().map(readLine).filter(l=>l.gross>0);
     if(!lines.length)return f.err('Include at least one employee with pay.');
     const noRates=included().filter(b=>b.dataset.norates==='1'&&readLine(b).gross>0).map(b=>employee(b.dataset.emp)?.name||'');
-    if(noRates.length&&!await confirmBox('Payroll rates aren’t loaded for this date',`Sumlora can’t work out CPP, EI and income tax for ${fmtDate(payDate)}, so the deductions for ${noRates.join(', ')} are only what you typed in. Check them with CRA’s Payroll Deductions Online Calculator (PDOC) before posting.`,'Post anyway'))return;
+    if(!PR.tableFor(payDate)||noRates.length)return f.err('Payroll cannot be posted: verified deduction rates are not loaded for this pay date. Update the payroll rate tables first.');
     const bad=lines.find(l=>l.net<0);if(bad)return f.err(`${bad.name}: deductions are more than gross pay.`);
     const over=lines.find(l=>l.vacMode==='accrue'&&l.vacPay>r2(vacBalance(l.employeeId,{payDate:payDate+'~'},false)+(l.vacAccrued||0))+0.004);
     if(over&&!await confirmBox('Pay more vacation pay than is owed?',`${over.name} is owed ${money(r2(vacBalance(over.employeeId,{payDate:payDate+'~'},false)+(over.vacAccrued||0)))} of vacation pay, and this pays ${money(over.vacPay)}. Pay it anyway?`,'Pay anyway'))return;
