@@ -1062,7 +1062,20 @@
     return {hours:r2(hours),regularHours:r2(regularHours),overtimeHours:r2(dailyHours+weeklyHours),doubleHours:r2(doubleHours),regularPay:r2(regularHours*rate),overtimePay:r2((dailyHours+weeklyHours)*rate*1.5+doubleHours*rate*2)};
   }
 
-  return { dailyOvertime, calc, remitSplit, remittanceDue, remitPeriodEnd, remitKey, remitPeriodFor, remitDueFor, periodOfKey, REMIT_FREQS, REMIT_FREQ_LABEL, isBusinessDay, nextBusinessDay, addBusinessDays, dueHolidays, remitAccountProblem, tableFor, BENEFIT_KINDS, FREQUENCIES, FREQ_LABEL, PROVINCES, EMPLOYEE_ITEMS, EMPLOYER_ITEMS, TABLES, r2,
+  /** Classify tips before payroll integration. Amounts are mutually exclusive; declared/allocated amounts
+   * are already received or deemed received and must not be paid again. QC regulated establishments only.
+   * This helper returns bases, not a posted pay run or a completed RL-1. */
+  function tipBases({prov,controlled=0,direct=0,declared=0,allocated=0}) {
+    const values=[controlled,direct,declared,allocated];
+    if(!PROVINCES.includes(prov)||values.some(v=>!Number.isFinite(v)||v<0)) throw new Error('Invalid province or tip amounts.');
+    const qc=prov==='QC';
+    if(!qc&&(declared||allocated)) throw new Error('Quebec declared and allocated tip categories require Quebec employment.');
+    if(qc&&direct) throw new Error('Classify reportable Quebec direct tips as declared; review exceptions separately.');
+    const taxable=r2(controlled+declared+allocated), insurable=r2(controlled+declared);
+    return {cashToPay:r2(controlled),alreadyReceivedOrDeemed:r2(declared+allocated),taxable,pensionable:taxable,insurable,qpipInsurable:qc?insurable:0,rl1S:qc?insurable:0,rl1T:qc?r2(allocated):0,employeeReportedDirect:r2(direct)};
+  }
+
+  return { tipBases, dailyOvertime, calc, remitSplit, remittanceDue, remitPeriodEnd, remitKey, remitPeriodFor, remitDueFor, periodOfKey, REMIT_FREQS, REMIT_FREQ_LABEL, isBusinessDay, nextBusinessDay, addBusinessDays, dueHolidays, remitAccountProblem, tableFor, BENEFIT_KINDS, FREQUENCIES, FREQ_LABEL, PROVINCES, EMPLOYEE_ITEMS, EMPLOYER_ITEMS, TABLES, r2,
     yearEnd, sinProblem, slipsDue, hsfRateFor, YEAR_LIMITS,
     holidays, holidaysBetween, holidayWindow, holidayPay, vacationRate, serviceYears, vacationBase, holidayCurrentEarnings, roe, roeSince, roePeriods, ROE_PERIODS, ROE_REASONS, addDays: addD, daysBetween,
     OVERTIME, overtimeRule, workWeeks, splitHours, overtime, EHT, ehtRate, ontarioRemuneration, eht, WSIB_MAX, wsibPremium, wsibPeriod, wsibReport, reverseLines, laterRuns };
