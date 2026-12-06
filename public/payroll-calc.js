@@ -3,7 +3,7 @@
  *
  * Works in the browser (window.TallyPayroll) and in Node (require) so the tests can check it.
  *
- * Rates: pay dates from 1 July to 31 December 2026.
+ * Rates: July–December 2026; 2027 outside Quebec (CRA T4127, 124th edition).
  *   - Federal, provincial (outside Quebec), CPP, CPP2, EI: CRA T4127 "Payroll Deductions Formulas",
  *     123rd edition, effective July 1, 2026 (Option 1, annualized tax on regular pay).
  *   - QPP, QPP2, QPIP, Quebec EI rate: Revenu Québec / Retraite Québec 2026 rates.
@@ -56,13 +56,39 @@
     }
   };
 
-  const TABLES = [Y2026H2];
+  // CRA T4127, 124th edition, chapter 8. Quebec provincial formulas remain unavailable.
+  const Y2027 = {
+    label: 'January–December 2027 (outside Quebec)', edition: 124,
+    from: '2027-01-01', to: '2027-12-31',
+    cpp: { ympe: 76700, exemption: 3500, rate: .0575, baseRate: .0475, max: 4209, baseMaxCredit: 3477 },
+    qpp: { ympe: 76700, exemption: 3500, rate: .063, baseRate: .053, max: 4611.60, baseMaxCredit: 3879.60 },
+    cpp2: { yampe: 87400, rate: .04, max: 428 },
+    ei: { mie: 70800, rate: .0164, max: 1161.12, qcRate: .0129, qcMax: 913.32, employer: 1.4 },
+    qpip: { mie: 106000, rate: .0043, max: 455.80, erRate: .00602, erMax: 638.12 },
+    fed: { A: [0,60044,120088,186157,265203], R: [.14,.205,.26,.29,.33], K: [0,3903,10508,16092,26701], bpaMax: 16879, bpaMin: 15214, cea: 1540, qcAbatement: .165 },
+    prov: {
+      AB: { A:[0,62424,157344,188813,251750,377625], V:[.08,.10,.12,.13,.14,.15], K:[0,1248,4395,6283,8801,12577], bpa:23225, k5pThreshold:4993.92, k5pRate:.25 },
+      BC: { A:[0,50363,100728,115648,140430,190405,265545], V:[.056,.077,.105,.1229,.147,.168,.205], K:[0,1058,3878,5948,9332,13331,23156], bpa:13216, reductionAmount:690 },
+      MB: { ...Y2026H2.prov.MB },
+      NB: { A:[0,53693,107388,198902], V:[.094,.14,.16,.195], K:[0,2470,4618,11579], bpa:14019 },
+      NL: { A:[0,46152,92303,164792,230710,294734,589469,1178938], V:[.087,.145,.158,.178,.198,.208,.213,.218], K:[0,2677,3877,7173,11787,14734,17681,23576], bpa:15495 },
+      NS: { A:[0,32080,64160,100827,162624], V:[.0879,.1495,.1667,.175,.21], K:[0,1976,3080,3917,9608], bpa:12350 },
+      NT: { A:[0,54381,108765,176827], V:[.059,.086,.122,.1405], K:[0,1468,5384,8655], bpa:18672 },
+      NU: { A:[0,57252,114503,186156], V:[.04,.07,.09,.115], K:[0,1718,4008,8662], bpa:20170 },
+      ON: { A:[0,55023,110049,150000,220000], V:[.0505,.0915,.1116,.1216,.1316], K:[0,2256,4468,5968,8168], bpa:13261, surtax:[[5940,.20],[7603,.36]], reduction:{base:306,perDependant:566} },
+      PE: { ...Y2026H2.prov.PE, V:[.095,.1347,.166,.1762,.19,.20], K:[0,1347,3407,4497,6464,8464] },
+      SK: { A:[0,55950,159856], V:[.105,.125,.145], K:[0,1119,4316], bpa:21411 },
+      YT: { A:[0,60044,120088,186157,500000], V:[.064,.09,.109,.128,.15], K:[0,1561,3843,7380,18380], bpa:null, ceaRate:.064 }
+    },
+    qc: null
+  };
+  const TABLES = [Y2026H2, Y2027];
   const FREQUENCIES = { weekly: 52, biweekly: 26, semimonthly: 24, monthly: 12 };
   const FREQ_LABEL = { weekly: 'Weekly', biweekly: 'Every 2 weeks', semimonthly: 'Twice a month', monthly: 'Monthly' };
   const PROVINCES = ['AB', 'BC', 'MB', 'NB', 'NL', 'NS', 'NT', 'NU', 'ON', 'PE', 'QC', 'SK', 'YT'];
 
-  function tableFor(date) {
-    return TABLES.find(t => date >= t.from && date <= t.to) || null;
+  function tableFor(date, prov) {
+    return TABLES.find(t => date >= t.from && date <= t.to && (String(prov || '').toUpperCase() !== 'QC' || t.qc)) || null;
   }
 
   // Pick the bracket for annual income A: returns {rate, k}.
@@ -110,7 +136,7 @@
    * }
    */
   function calc(input) {
-    const t = tableFor(input.date || '');
+    const t = tableFor(input.date || '', input.prov);
     if (!t) {
       const err = new Error(`Payroll rates for ${input.date || 'that date'} aren't loaded yet. This version has ${TABLES.map(x => x.label).join(', ')}.`);
       err.code = 'NO_RATES';
@@ -216,8 +242,8 @@
         T2 = pos(T4 + V1 + V2 - S);
       } else if (prov === 'BC') {
         let S = 0;
-        if (A <= 25570) S = Math.min(T4, 805);
-        else if (A <= 44952) S = Math.min(T4, pos(805 - (A - 25570) * 0.0356));
+        if (A <= 25570) S = Math.min(T4, p.reductionAmount ?? 805);
+        else if (A <= 44952) S = Math.min(T4, pos((p.reductionAmount ?? 805) - (A - 25570) * 0.0356));
         T2 = pos(T4 - S);
       }
       return T2;
