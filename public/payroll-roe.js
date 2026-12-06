@@ -120,7 +120,7 @@ function roeBlocks(emp,r,print){
     ${row('17C','Other money',r.otherAmt?`${r.otherCd?`<span translate="no">${esc(r.otherCd)}</span> · <span>${esc(r.other)}</span>`:`<span translate="no">${esc(r.other)}</span>`} · ${money(r.otherAmt)}`:'—')}
     ${row('18','Comments',`<span translate="no">${esc(r.comments||'—')}</span>`)}
     ${r.serial?row('','ROE serial number',`<span translate="no">${esc(r.serial)}</span>`):''}
-  </tbody></table></div>${print?'':'<div class="muted" style="font-size:12.5px">Vacation pay paid because they’re leaving goes in block 17A, so it isn’t in block 15C.</div>'}`;
+  </tbody></table></div>${print?'':'<div class="muted" style="font-size:12.5px">Insurable vacation pay paid on separation is reported in block 17A and included in the final pay period of block 15C. Review other insurable separation payments before filing.</div>'}`;
 }
 
 function printHTML(html){
