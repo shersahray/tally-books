@@ -1046,7 +1046,23 @@
       .sort((a, b) => a.payDate.localeCompare(b.payDate));
   }
 
-  return { calc, remitSplit, remittanceDue, remitPeriodEnd, remitKey, remitPeriodFor, remitDueFor, periodOfKey, REMIT_FREQS, REMIT_FREQ_LABEL, isBusinessDay, nextBusinessDay, addBusinessDays, dueHolidays, remitAccountProblem, tableFor, BENEFIT_KINDS, FREQUENCIES, FREQ_LABEL, PROVINCES, EMPLOYEE_ITEMS, EMPLOYER_ITEMS, TABLES, r2,
+  /** Daily overtime calculator for a complete employer-defined work week.
+   * Not applied automatically: jurisdiction, exemptions, averaging agreements and work-week boundaries must be confirmed.
+   * Daily tiers are cumulative thresholds (e.g. BC 8h at 1.5x and 12h at 2x).
+   * Weekly overtime excludes hours already paid at a daily premium. */
+  function dailyOvertime({ days, rate, weekly = 40, daily = 8, doubleAfter = Infinity }) {
+    if (!Array.isArray(days) || days.length !== 7 || days.some(h=>!Number.isFinite(h)||h<0||h>24)) throw new Error('Enter seven valid daily hours for one complete work week.');
+    if (!Number.isFinite(rate)||rate<0||!Number.isFinite(weekly)||weekly<=0||!Number.isFinite(daily)||daily<=0||doubleAfter<daily) throw new Error('Invalid overtime rule.');
+    const hours = days.reduce((a,b)=>a+b,0);
+    const doubleHours = days.reduce((a,h)=>a+Math.max(0,h-doubleAfter),0);
+    const dailyHours = days.reduce((a,h)=>a+Math.max(0,Math.min(h,doubleAfter)-daily),0);
+    const straight = hours-doubleHours-dailyHours;
+    const weeklyHours = Math.max(0,straight-weekly);
+    const regularHours = straight-weeklyHours;
+    return {hours:r2(hours),regularHours:r2(regularHours),overtimeHours:r2(dailyHours+weeklyHours),doubleHours:r2(doubleHours),regularPay:r2(regularHours*rate),overtimePay:r2((dailyHours+weeklyHours)*rate*1.5+doubleHours*rate*2)};
+  }
+
+  return { dailyOvertime, calc, remitSplit, remittanceDue, remitPeriodEnd, remitKey, remitPeriodFor, remitDueFor, periodOfKey, REMIT_FREQS, REMIT_FREQ_LABEL, isBusinessDay, nextBusinessDay, addBusinessDays, dueHolidays, remitAccountProblem, tableFor, BENEFIT_KINDS, FREQUENCIES, FREQ_LABEL, PROVINCES, EMPLOYEE_ITEMS, EMPLOYER_ITEMS, TABLES, r2,
     yearEnd, sinProblem, slipsDue, hsfRateFor, YEAR_LIMITS,
     holidays, holidaysBetween, holidayWindow, holidayPay, vacationRate, serviceYears, vacationBase, holidayCurrentEarnings, roe, roeSince, roePeriods, ROE_PERIODS, ROE_REASONS, addDays: addD, daysBetween,
     OVERTIME, overtimeRule, workWeeks, splitHours, overtime, EHT, ehtRate, ontarioRemuneration, eht, WSIB_MAX, wsibPremium, wsibPeriod, wsibReport, reverseLines, laterRuns };
