@@ -578,6 +578,13 @@ function validatePayrun(data, store, id) {
       if (!Array.isArray(l.weekHours) || l.weekHours.length > 6 || l.weekHours.some(h => !Number.isFinite(Number(h)) || Number(h) < 0 || Number(h) > 168)) throw new ValidationError(`${emp.name}: the hours by week aren’t valid.`);
       extra.weekHours = l.weekHours.map(h => cents(Number(h)) / 100);
     }
+    // Daily hours are saved for audit and must agree with the total recorded hours.
+    if (l.dailyHours !== undefined) {
+      if (!Array.isArray(l.dailyHours) || !l.dailyHours.length || l.dailyHours.length > 42 || l.dailyHours.length % 7 || l.dailyHours.some(h => typeof h !== 'number' || !Number.isFinite(h) || h < 0 || h > 24)) throw new ValidationError(`${emp.name}: enter complete weeks of valid daily hours.`);
+      if ((!existingRun || existingRun.payDate !== data.payDate) && (emp.prov !== 'BC' || emp.payType !== 'hourly')) throw new ValidationError(`${emp.name}: daily overtime mode is currently supported only for hourly BC employees.`);
+      if (parts.hours === undefined || cents(l.dailyHours.reduce((t,h)=>t+h,0)) !== cents(parts.hours)) throw new ValidationError(`${emp.name}: daily hours must equal total hours.`);
+      extra.dailyHours = l.dailyHours.map(h => cents(h)/100);
+    }
     // Workers' compensation premium: insurable earnings no more than pay plus benefits, premium = earnings × rate per $100.
     if (l.wsib !== undefined && l.wsib !== null) {
       const w = l.wsib;
