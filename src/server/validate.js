@@ -520,6 +520,7 @@ function validatePayrun(data, store, id) {
     if (!isObj(l)) throw new ValidationError(`Pay run line ${i + 1} is not valid.`);
     const emp = store.get('employees', l.employeeId);
     if (!emp) throw new ValidationError(`Pay run line ${i + 1} is for an employee who doesn’t exist.`);
+    if ((!existingRun || existingRun.payDate !== data.payDate) && !PAYCALC.tableFor(data.payDate, emp.prov)) throw new ValidationError(`${emp.name}: payroll rates are unavailable for this province and pay date.`);
     if (seen.has(l.employeeId)) throw new ValidationError(`${emp.name} is in this pay run twice.`);
     seen.add(l.employeeId);
     const amt = (v, what) => { const n = numOr0(v); if (!Number.isFinite(n) || n < 0) throw new ValidationError(`${emp.name}: ${what} must be zero or more.`); return cents(n); };
