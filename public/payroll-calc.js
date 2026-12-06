@@ -852,14 +852,17 @@
     for (const l of lines) {
       const day = l.to || l.payDate;
       const p = periods.find(x => day >= x.from && day <= x.to);
-      vacation = r2(vacation + num(l.separationVac));
       if (!p) { if (day > finalPeriodEnd) outside++; continue; }
-      p.amount = r2(p.amount + Math.max(0, num(l.insurable) - num(l.separationVac)));
+      // Insurable separation vacation pay belongs in both block 17A and final period 15C.
+      const sep = Math.max(0, Math.min(num(l.insurable), num(l.separationVac)));
+      vacation = r2(vacation + sep);
+      p.amount = r2(p.amount + Math.max(0, num(l.insurable) - sep));
+      periods[0].amount = r2(periods[0].amount + sep);
       p.hours = r2(p.hours + num(l.hours));
     }
     return {
       type: ROE_TYPE[freq] || 'B', count, periods,
-      totalEarnings: r2(periods.reduce((t, p) => t + p.amount, 0)), hours: Math.round(periods.reduce((t, p) => t + p.hours, 0)),
+      totalEarnings: r2(periods.reduce((t, p) => t + p.amount, 0)), block15B: r2(periods.slice(0, ({weekly:27,biweekly:14,semimonthly:13,monthly:7})[freq] || 14).reduce((t,p)=>t+p.amount,0)), hours: Math.round(periods.reduce((t, p) => t + p.hours, 0)),
       vacation, outside, due: addD(finalPeriodEnd, 5),
     };
   }
