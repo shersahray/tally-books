@@ -506,6 +506,11 @@ const PAY_KEYS = ['cpp', 'cpp2', 'qpp', 'qpp2', 'ei', 'qpip', 'fedTax', 'provTax
 const ER_KEYS = ['cpp', 'cpp2', 'qpp', 'qpp2', 'ei', 'qpip', 'hsf'];
 function validatePayrun(data, store, id) {
   if (!isDate(data.payDate)) throw new ValidationError('Pay date must be YYYY-MM-DD.');
+  // Historical runs can still be voided or maintained; new or redated runs require loaded rates.
+  const existingRun = id && store.get('payruns', id);
+  if ((!existingRun || existingRun.payDate !== data.payDate) && !PAYCALC.tableFor(data.payDate)) {
+    throw new ValidationError('Payroll deduction rates are not loaded for this pay date. Update the payroll rate tables before posting.');
+  }
   if (data.from && !isDate(data.from) || data.to && !isDate(data.to) || (data.from && data.to && data.from > data.to)) throw new ValidationError('The pay period dates aren’t valid.');
   bankAccount(store, data.bank);
   if (!Array.isArray(data.lines) || !data.lines.length) throw new ValidationError('A pay run needs at least one employee.');
