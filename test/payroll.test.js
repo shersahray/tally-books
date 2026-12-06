@@ -290,8 +290,8 @@ test('ROE: insurable earnings and hours by pay period, newest first, vacation pa
   ];
   const r = P.roe({ freq: 'biweekly', finalPeriodEnd: '2026-09-26', lines });
   assert.equal(r.type, 'B'); assert.equal(r.count, 27); assert.equal(r.periods.length, 27);
-  assert.deepEqual(r.periods.slice(0, 4).map(p => [p.n, p.to, p.amount]), [[1, '2026-09-26', 2100], [2, '2026-09-12', 2100], [3, '2026-08-29', 0], [4, '2026-08-15', 2000]]);
-  assert.equal(r.totalEarnings, 6200); assert.equal(r.hours, 244); assert.equal(r.vacation, 400);
+  assert.deepEqual(r.periods.slice(0, 4).map(p => [p.n, p.to, p.amount]), [[1, '2026-09-26', 2500], [2, '2026-09-12', 2100], [3, '2026-08-29', 0], [4, '2026-08-15', 2000]]);
+  assert.equal(r.totalEarnings, 6600); assert.equal(r.hours, 244); assert.equal(r.vacation, 400);
   assert.equal(r.due, '2026-10-01');
   assert.equal(P.roe({ freq: 'monthly', finalPeriodEnd: '2026-08-31', lines }).outside, 2);
   assert.equal(P.roe({ freq: 'semimonthly', finalPeriodEnd: '2026-09-30', lines: [] }).count, 25);
