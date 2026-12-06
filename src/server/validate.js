@@ -428,6 +428,10 @@ function validateEmployee(data) {
   if (!PAY_FREQ.includes(data.freq)) throw new ValidationError('Choose how often this employee is paid.');
   if (!['salary', 'hourly'].includes(data.payType)) throw new ValidationError('Pay type must be salary or hourly.');
   const out = { ...data, name, active: data.active !== false };
+  const voting = data.votingControl == null || data.votingControl === '' ? null : Number(data.votingControl);
+  if (voting !== null && (!Number.isFinite(voting) || voting < 0 || voting > 100)) throw new ValidationError('Voting shares controlled must be between 0 and 100%.');
+  out.votingControl = voting;
+  out.eiExempt = voting !== null && voting > 40 || data.eiExempt === true;
   for (const [k, label] of [['rate', 'Pay rate'], ['hours', 'Hours per pay'], ['rrsp', 'RRSP deduction'], ['union', 'Union dues'],
     ['td1Fed', 'Federal TD1 amount'], ['td1Prov', 'Provincial TD1 amount'], ['td1Qc', 'Quebec TP-1015.3 amount'],
     ['extraTax', 'Additional tax'], ['extraQcTax', 'Additional Quebec tax'], ['dependants', 'Dependants']]) out[k] = optAmount(data[k], label);
@@ -529,6 +533,7 @@ function validatePayrun(data, store, id) {
     let d = amt(l.rrsp, 'RRSP') + amt(l.union, 'union dues');
     for (const k of PAY_KEYS) { ded[k] = amt(l.ded && l.ded[k], k) / 100; d += cents(ded[k]); }
     for (const k of ER_KEYS) er[k] = amt(l.er && l.er[k], 'employer ' + k) / 100;
+    if ((!existingRun || existingRun.payDate !== data.payDate) && Number(emp.votingControl) > 40 && (ded.ei !== 0 || er.ei !== 0 || l.eiExempt !== true)) throw new ValidationError(`${emp.name}: employment is EI-exempt because the employee controls more than 40% of voting shares.`);
     const n = gross - d;
     if (n < 0) throw new ValidationError(`${emp.name}: deductions are more than gross pay.`);
     if (cents(l.net) !== n) throw new ValidationError(`${emp.name}: net pay doesn’t equal gross pay minus deductions.`);
