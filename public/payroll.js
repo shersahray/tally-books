@@ -405,13 +405,17 @@ function payRunForm(){
       <div class="prl-more" hidden>
         ${otApplies(e)?`<div class="flabel" style="margin-bottom:6px">Hours by work week</div><div class="fields" data-wks style="margin-bottom:4px"></div>
           <div class="fields" style="margin-bottom:4px"><div class="field"><label for="p_${e.id}_othrs">Overtime hours</label><input type="number" step="0.01" min="0" id="p_${e.id}_othrs" data-othrs></div></div>
-          <div data-otnote class="muted" style="font-size:12.5px;margin-bottom:10px"></div>`:''}
+          <div data-otnote class="muted" style="font-size:12.5px;margin-bottom:10px"></div>
+          ${e.payType==='hourly'&&e.prov==='BC'?'<details><summary>Daily overtime (British Columbia)</summary><label class="check"><input type="checkbox" data-daily-mode> Use actual daily hours; confirm standard BC rules and that the period starts on the employer’s work-week boundary.</label><div data-daily-fields></div><div data-daily-note class="muted"></div></details>':''}`:''}
         <div class="fields" style="margin-bottom:10px"><div class="field"><label for="p_${e.id}_bonus">Bonus</label><input type="number" step="0.01" min="0" id="p_${e.id}_bonus" data-bonus><span class="hint">Taxed with CRA’s method for bonuses.</span>
             <label class="check" style="margin-top:4px"><input type="checkbox" data-bonusvac> <span>Non-discretionary (earns vacation pay)</span></label><span class="hint">Tick it for a bonus that was promised, or tied to sales, hours or results. A true gift at the employer’s discretion doesn’t earn vacation pay.</span></div>
           <div class="field"><label for="p_${e.id}_allow">Taxable allowance</label><input type="number" step="0.01" min="0" id="p_${e.id}_allow" data-allow><span class="hint">Paid with this pay, for example a car or phone allowance</span></div>
           ${vacMode(e)==='accrue'?`<div class="field"><label for="p_${e.id}_vacacc">Vacation pay set aside</label><input type="number" step="0.01" min="0" id="p_${e.id}_vacacc" data-vacacc><span class="hint" data-vachint></span></div>`:''}
           ${e.payType==='hourly'?`<div class="field" data-holhf hidden><label for="p_${e.id}_holhrs">Holiday hours</label><input type="number" step="0.01" min="0" id="p_${e.id}_holhrs" data-holhrs><span class="hint">Insurable hours for the record of employment</span></div>`:''}</div>
         <div data-holnote class="muted" style="font-size:12.5px;margin-bottom:10px" hidden></div>
+        <details style="margin-bottom:10px"><summary class="flabel" style="cursor:pointer">Restaurant tips (preview)</summary>
+          <div class="fields">${[['controlled','Employer-controlled tips'],...(qc?[['declared','Declared tips already received'],['allocated','Allocated tips']]:[['direct','Direct tips already received']])].map(([k,label])=>inp(k,label,'tip')).join('')}</div>
+          <div data-tip-note class="muted">Tip classification preview only. Posting tip-bearing payroll is blocked until accounting and tax slip integration is complete.</div></details>
         <details style="margin-bottom:10px"><summary class="flabel" style="cursor:pointer">Taxable benefits not paid in cash</summary>
           <div class="muted" style="font-size:12.5px;margin:6px 0">Added to taxable income and CPP${qc?'/QPP':''} earnings (and EI for gift cards and board and lodging), but not to the pay. They go on the T4${qc?' and RL-1':''}.</div>
           <div class="fields">${PR.BENEFIT_KINDS.map(b=>`<div class="field"><label for="p_${e.id}_ben_${b.k}">${esc(b.label)}</label><input type="number" step="0.01" min="0" id="p_${e.id}_ben_${b.k}" data-ben="${b.k}"></div>`).join('')}</div></details>
@@ -448,6 +452,24 @@ function payRunForm(){
         (rule.daily?`<span>${esc(provName(e.prov))} also has overtime after ${rule.daily} hours in a day. Check the daily hours and add any under Overtime.</span> `:'')+
         (e.payType!=='hourly'&&!rate?'<span class="neg">Enter the usual hours per pay on the employee to work out the hourly rate.</span> ':'')+
         (wks.length>1&&wks[wks.length-1].days<7?'<span>The last week is short: hours in the rest of that week are in the next pay period.</span>':'');
+      const dm=q('[data-daily-mode]'),dw=q('[data-daily-fields]'),dn=q('[data-daily-note]');
+      box.dataset.dailyInvalid='';
+      if(dm){
+        if(dw.dataset.key!==key){dw.dataset.key=key;dw.innerHTML=wks.map((w,i)=>`<div class="fields"><b>Week ${i+1} · ${fmtDate(w.from)}</b>${Array.from({length:7},(_,d)=>`<div class="field"><label>${fmtDate(addDays(w.from,d))}</label><input type="number" min="0" max="24" step="0.01" data-day="${i*7+d}"></div>`).join('')}</div>`).join('')}
+        dw.hidden=!dm.checked;
+        if(dm.checked){
+          const ds=[...dw.querySelectorAll('[data-day]')];
+          try{
+            if(rule.custom||!wks.length||wks.some(w=>w.days!==7)||ds.some(x=>x.value===''))throw Error('Complete every daily field for full seven-day work weeks; custom overtime rules require manual review.');
+            const results=wks.map((w,i)=>PR.dailyOvertime({days:ds.slice(i*7,i*7+7).map(x=>Number(x.value)),rate,weekly:40,daily:8,doubleAfter:12}));
+            const sum=k=>r2(results.reduce((a,b)=>a+b[k],0));
+            ot={hours:sum('hours'),regularHours:sum('regularHours'),overtimeHours:r2(sum('overtimeHours')+sum('doubleHours')),overtimePay:sum('overtimePay')};
+            q('[data-hours]').value=ot.hours;
+            ins.forEach((x,i)=>x.value=results[i].hours);
+            dn.textContent=`Daily overtime: ${sum('overtimeHours')} h at 1.5×; ${sum('doubleHours')} h at 2×.`;
+          }catch(err){box.dataset.dailyInvalid='1';dn.textContent=err.message;}
+        }else dn.textContent='';
+      }
       auto('[data-ot]',ot.overtimePay);
       auto('[data-othrs]',ot.overtimeHours);
     }
@@ -482,6 +504,10 @@ function payRunForm(){
     const gross=r2(val('[data-reg]')+val('[data-hol]')+val('[data-ot]')+val('[data-other]')+val('[data-bonus]')+val('[data-allow]')+val('[data-vac]'));
     const ben={};box.querySelectorAll('[data-ben]').forEach(x=>{if(+x.value)ben[x.dataset.ben]=r2(+x.value)});
     const bl={benefits:ben},bt=benTotal(bl);
+    const tn=q('[data-tip-note]');
+    const tips=Object.fromEntries([...box.querySelectorAll('[data-tip]')].map(x=>[x.dataset.tip,Number(x.value)||0]));
+    box.dataset.tipPending=Object.values(tips).some(Boolean)?'1':'';
+    if(tn){try{const t=PR.tipBases({prov:e.prov,...tips});tn.textContent=`Preview only: taxable ${money(t.taxable)}; pensionable ${money(t.pensionable)}; EI-insurable ${money(t.insurable)}; cash to pay ${money(t.cashToPay)}. ${e.prov==='QC'?'RL-1 S '+money(t.rl1S)+'; T '+money(t.rl1T)+'. ':''}Posting is blocked for nonzero tips until accounting and reporting are integrated.`;}catch(err){tn.textContent=err.message;box.dataset.tipPending='1'}}
     const note=q('[data-note]');let res=null;
     // A pay run voided after later ones used its year-to-date amounts: this one is worked out without it, so CPP and EI
     // that stopped too early start again here. Say so, since the earlier stubs showed the old amounts.
@@ -509,6 +535,7 @@ function payRunForm(){
       rrsp:g('[data-x=rrsp]'),union:g('[data-x=union]'),ded,er,overridden:[...box.querySelectorAll('[data-ov]')].map(x=>x.dataset.ded||x.dataset.er||x.dataset.x||x.dataset.ovk||'').filter(Boolean)};
     if(holiday){l.holiday=holiday;l.holHours=g('[data-holhrs]');l.holidays=(e.payType==='hourly'&&from&&to?PR.holidaysBetween(e.prov,from,to):[]).map(h=>({date:h.date,name:h.name}))}
     if(overtime){l.overtime=overtime;l.otHours=g('[data-othrs]')}
+    if(box.querySelector('[data-daily-mode]')?.checked&&box.dataset.dailyInvalid!=='1')l.dailyHours=[...box.querySelectorAll('[data-day]')].map(x=>Number(x.value));
     const wk=[...box.querySelectorAll('[data-wk]')].map(x=>r2(+x.value||0));if(wk.length&&wk.some(Boolean))l.weekHours=wk;
     if(bonus){l.bonus=bonus;if(box.querySelector('[data-bonusvac]')?.checked)l.bonusVac=true}
     if(allowance)l.allowance=allowance;
@@ -533,7 +560,7 @@ function payRunForm(){
     if(el.matches('[data-hours]'))box.querySelectorAll('[data-wk]').forEach(x=>delete x.dataset.ov);
     if(el.matches('[data-ded],[data-er],[data-x]')){const l=readLine(box);box.querySelector('[data-s=ded]').textContent=money(lineDed(l));box.querySelector('[data-s=net]').textContent=money(l.net)}
     else recalc(box);totals()});
-  emps.addEventListener('change',ev=>{if(ev.target.matches('[data-inc],[data-final],[data-bonusvac]')){const b=ev.target.closest('.prl');if(ev.target.matches('[data-final]')){const v=b.querySelector('[data-vac]');if(v)delete v.dataset.ov}recalc(b);totals()}});
+  emps.addEventListener('change',ev=>{if(ev.target.matches('[data-inc],[data-final],[data-bonusvac],[data-daily-mode]')){const b=ev.target.closest('.prl');if(ev.target.matches('[data-final]')){const v=b.querySelector('[data-vac]');if(v)delete v.dataset.ov}recalc(b);totals()}});
   emps.addEventListener('click',ev=>{const box=ev.target.closest('.prl');if(!box)return;
     if(ev.target.closest('[data-more]')){const m=box.querySelector('.prl-more'),b=ev.target.closest('[data-more]');m.hidden=!m.hidden;b.setAttribute('aria-expanded',String(!m.hidden))}
     if(ev.target.closest('[data-reset]')){box.querySelectorAll('[data-ov]').forEach(x=>delete x.dataset.ov);recalc(box);totals()}});
@@ -544,6 +571,8 @@ function payRunForm(){
   f.onsubmit=async ev=>{ev.preventDefault();f.err('');
     const payDate=$('#rDate',f).value,bank=$('#rBank',f).value;
     if(!payDate)return f.err('Enter the pay date.');if(!bank)return f.err('Choose the bank account you pay from.');
+    if(included().some(b=>b.dataset.dailyInvalid==='1'))return f.err('Complete the daily overtime hours before posting.');
+    if(included().some(b=>b.dataset.tipPending==='1'))return f.err('Tip payroll is preview only until the accounting and tax reporting integration is complete.');
     const lines=included().map(readLine).filter(l=>l.gross>0);
     if(!lines.length)return f.err('Include at least one employee with pay.');
     const noRates=included().filter(b=>b.dataset.norates==='1'&&readLine(b).gross>0).map(b=>employee(b.dataset.emp)?.name||'');
