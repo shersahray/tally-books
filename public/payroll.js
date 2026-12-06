@@ -310,6 +310,8 @@ function employeeForm(emp){
       <div data-qc style="display:contents">${num('eExtraQ','Additional Quebec tax per pay',e.extraQcTax)}</div>
       <div data-on style="display:contents">${num('eDep','Dependants (Ontario tax reduction)',e.dependants,'Children under 19 and dependants with a disability')}</div></div>
     <h3 class="fsec">Deductions and exemptions</h3>
+    <div class="fields">${fld('eVoting','Voting shares controlled (%)',`<input id="eVoting" type="number" min="0" max="100" step="any" value="${v(e.votingControl)}">`)}</div>
+    <div class="muted" style="font-size:13px;margin:8px 0">For corporate shareholder-employees, enter the percentage of voting shares controlled, not economic ownership. More than 40% is EI-exempt. CPP/QPP and Quebec QPIP are not automatically exempt. For other non-arm’s-length employment, confirm insurability with CRA.</div>
     <div class="fields">${num('eRrsp','RRSP / pension deducted each pay',e.rrsp,'Reduces taxable income')}${fld('ePen','That deduction goes to',`<select id="ePen"><option value="rrsp" ${e.pensionType!=='rpp'?'selected':''}>A group RRSP (not on the T4)</option><option value="rpp" ${e.pensionType==='rpp'?'selected':''}>A registered pension plan (T4 box 20, RL-1 box D)</option></select>`)}${num('eUnion','Union dues each pay',e.union)}
       <div data-rpp style="display:contents">${fld('eRppNo','Pension plan registration number (T4 box 50)',`<input type="text" id="eRppNo" inputmode="numeric" maxlength="7" value="${v(e.rppNo)}" translate="no">`)}</div></div>
     <div style="display:flex;gap:18px;flex-wrap:wrap"><label class="check"><input type="checkbox" id="eCppX" ${e.cppExempt?'checked':''}> Exempt from <span data-cpplbl>CPP</span></label><label class="check"><input type="checkbox" id="eEiX" ${e.eiExempt?'checked':''}> Exempt from EI</label><label class="check" data-qc><input type="checkbox" id="eQpipX" ${e.qpipExempt?'checked':''}> Exempt from QPIP</label>${emp?`<label class="check"><input type="checkbox" id="eInactive" ${e.active===false?'checked':''}> Inactive (no longer paid)</label>`:''}</div>
@@ -332,6 +334,8 @@ function employeeForm(emp){
     $$('[data-otelig]',f).forEach(x=>x.style.display=h?'none':'contents')};
   $('#eProv',f).onchange=$('#eType',f).onchange=$('#ePen',f).onchange=$('#ePayM',f).onchange=$('#eVacMode',f).onchange=$('#eHire',f).onchange=sync;sync();
   if(!emp)$('#eType',f).addEventListener('change',()=>{$('#eVacMode',f).value=$('#eType',f).value==='hourly'?'accrue':'salary';sync()});
+  const ownerSync=()=>{const raw=$('#eVoting',f).value,controlled=raw!==''&&Number(raw)>40;const ei=$('#eEiX',f);if(controlled)ei.checked=true;ei.disabled=controlled;};
+  $('#eVoting',f).addEventListener('input',ownerSync);ownerSync();
   bindAddr(f);
   const rb=$('[data-roe]',f);if(rb)rb.onclick=()=>roeForm(emp);
   const db=$('[data-del]',f);if(db)db.onclick=async()=>{if(!await confirmBox('Delete this employee?',`${emp.name} will be removed.`))return;if(await del('employees',emp.id)){closeModal();toast('Employee deleted')}};
@@ -354,7 +358,9 @@ function employeeForm(emp){
     if(prevO&&String(prevO.year)!==yr&&+prevO.gross&&!keepPrev&&!await confirmBox('Replace earlier opening amounts?',`${name} has opening year-to-date amounts for ${prevO.year}. Saving opening amounts for ${yr} replaces them, and the ${prevO.year} T4 will no longer include them. File the ${prevO.year} T4 first.`,'Replace'))return;
     const ad=readAddr(f,emp),adErr=ad.addr&&ad.addr.postal&&ad.addr.country==='CAN'&&!/^[A-Z]\d[A-Z]\d[A-Z]\d$/.test(ad.addr.postal)?'The postal code looks like A1A 1A1.':'';
     if(adErr)return f.err(adErr);
-    const data={...(emp?strip(emp):{created:Date.now()}),name,email:$('#eEmail',f).value.trim(),lang:$('#eLang',f).value,address:ad.address,addr:ad.addr,prov,hireDate:$('#eHire',f).value,
+    const votingRaw=$('#eVoting',f).value,votingControl=votingRaw===''?null:Number(votingRaw);
+    if(votingControl!==null&&(!Number.isFinite(votingControl)||votingControl<0||votingControl>100))return f.err('Voting shares controlled must be between 0 and 100%.');
+    const data={...(emp?strip(emp):{created:Date.now()}),votingControl,name,email:$('#eEmail',f).value.trim(),lang:$('#eLang',f).value,address:ad.address,addr:ad.addr,prov,hireDate:$('#eHire',f).value,
       freq:$('#eFreq',f).value,payType:$('#eType',f).value,rate:val('eRate'),hours:val('eHours'),
       td1Fed:val('eTd1'),td1Prov:qc?'':val('eTd1p'),td1Qc:qc?val('eTd1q'):'',extraTax:val('eExtra'),extraQcTax:qc?val('eExtraQ'):'',dependants:prov==='ON'?val('eDep'):'',
       rrsp:val('eRrsp'),union:val('eUnion'),sin:$('#eSin',f).value.replace(/\D/g,''),dental:+$('#eDental',f).value||0,rppNo:$('#ePen',f).value==='rpp'?$('#eRppNo',f).value.replace(/\D/g,''):'',pensionType:$('#ePen',f).value,cppExempt:$('#eCppX',f).checked,eiExempt:$('#eEiX',f).checked,qpipExempt:qc&&$('#eQpipX',f).checked,
