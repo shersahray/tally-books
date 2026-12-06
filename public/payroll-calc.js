@@ -478,6 +478,7 @@
      Box rules from CRA's "Filling out the T4 slip" and Revenu Québec's RL-1 guide (RL-1.G).
      A separate T4 (and RL-1) is made for each province an employee worked in during the year. */
   const YEAR_LIMITS = {
+    2027: { ympe: 76700, yampe: 87400, exemption: 3500, cppRate: .0575, cppMax: 4209, qppRate: .063, qppMax: 4611.60, cpp2Rate: .04, eiMax: 70800, eiRate: .0164, eiRateQc: .0129, qpipMax: 106000, qpipRate: .0043, cntRate: null, cntMax: null },
     2026: { ympe: 74600, yampe: 85000, exemption: 3500, cppRate: 0.0595, cppMax: 4230.45, qppRate: 0.063, qppMax: 4479.30, cpp2Rate: 0.04,
       eiMax: 68900, eiRate: 0.0163, eiRateQc: 0.013, qpipMax: 103000, qpipRate: 0.0043, cntRate: 0.0006, cntMax: 103000 },
   };
@@ -520,6 +521,7 @@
   function yearEnd({ year, employees, payruns, remittances = [], hsfPrimary = false, assocPayroll = 0 }) {
     const L = YEAR_LIMITS[year];
     if (!L) { const e = new Error(`Year-end limits for ${year} aren't loaded yet.`); e.code = 'NO_RATES'; throw e; }
+    if (L.cntMax == null && (employees.some(e => Number(e.openingYtd?.year) === Number(year) && (e.openingYtd.prov || e.prov) === 'QC' && num(e.openingYtd.gross)) || payruns.some(r => !r.void && String(r.payDate).slice(0,4) === String(year) && (r.lines || []).some(l => (l.prov || employees.find(e => e.id === l.employeeId)?.prov) === 'QC')))) { const e = new Error('Quebec year-end limits are not available for this year.'); e.code = 'NO_RATES'; throw e; }
     const empById = new Map(employees.map(e => [e.id, e]));
     const acc = new Map(); // `${employeeId}|${prov}` -> running totals
     const add = (o, k, v) => { o[k] = r2((o[k] || 0) + num(v)); };
