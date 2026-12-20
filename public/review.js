@@ -176,7 +176,7 @@ function vReviewPage(){
   if(!staff)R.tab='questions';
   const qOpen=S.questions.filter(q=>q.status!=='resolved');
   const tabs=staff?[['check','Needs a look'],['questions',`Questions${qOpen.length?` (${qOpen.length})`:''}`]]:[];
-  let h=head(staff?'Review':'Questions',staff?'Before you close a month: what needs a look, and questions to and from the client':'Questions from your bookkeeper about your transactions',staff?'<button class="btn" data-rvact="reclass">Reclassify transactions</button>':'')
+  let h=head(staff?'Review':'Questions',staff?'Before you close a month: what needs a look, and questions to and from the client':'Questions from your bookkeeper about your transactions',staff?((ME.role==='owner'?'<button class="btn" data-rvact="close-review">Month-end diagnostics</button><button class="btn" data-rvact="settlements">Settlement review</button>':'')+'<button class="btn" data-rvact="reclass">Reclassify transactions</button>'):'')
     +(tabs.length?`<div class="tabs" role="tablist">${tabs.map(([k,v])=>`<button role="tab" data-rvtab="${k}" aria-selected="${R.tab===k}">${v}</button>`).join('')}</div>`:'');
   if(R.tab==='questions'){
     const list=S.questions.slice().sort((a,b)=>(a.status==='resolved')-(b.status==='resolved')||(b.thread[b.thread.length-1].at-a.thread[a.thread.length-1].at));
@@ -194,8 +194,75 @@ function vReviewPage(){
 }
 async function reviewClick(e,t,d){
   if(d.rvtab){S.review.tab=d.rvtab;renderMain();return true}
+  if(d.rvact==='close-review'){if(ME?.role==='owner')bkCloseReviewModal();return true}
+  if(d.rvact==='settlements'){if(ME?.role==='owner')bkSettlementModal();return true}
   if(d.rvact==='reclass'){reclassForm();return true}
   if(d.qopen){e.stopPropagation();questionView(d.qopen,()=>renderMain());return true}
   if(d.notdup){if(await putCompany({...strip(S.company),notDuplicates:[...(S.company.notDuplicates||[]),d.notdup].slice(-500)}))toast('Marked as not a duplicate');return true}
   return false;
+}
+
+/* Owner-only diagnostics on the existing company state. Deliberately read-only: no
+   approval, matching, locking, posting, or external transmission occurs here. */
+function bkCloseReviewModal(){
+  const company=CO;
+  const f=openModal('Month-end diagnostics',`
+    <p class="muted">Review the loaded books through a selected date. A clean diagnostic is not a completed reconciliation or an accounting sign-off.</p>
+    ${fld('bkEnd','Closing date',`<input id="bkEnd" type="date" max="${today()}" value="${addDays(today().slice(0,7)+'-01',-1)}" required>`)}
+    <div data-bk-report></div>`,
+    '<button type="button" class="btn" data-close>Close</button><button type="submit" class="btn primary">Run checks</button>','wide');
+  const run=()=>{
+    if(CO!==company||ME?.role!=='owner')return closeModal();
+    f.err('');
+    try{
+      const end=$('#bkEnd',f).value;
+      if(end>today())throw new Error('Choose a closing date no later than today.');
+      const r=SumloraBookkeepingIntelligence.closeReview(S,end);
+      const row=(name,value)=>`<tr><td>${esc(name)}</td><td class="n">${esc(value)}</td></tr>`;
+      const issueName={'invalid-date':'Invalid journal date','duplicate-entry-id':'Duplicate entry ID','missing-account':'Missing ledger account','invalid-amount':'Invalid journal amount','too-few-lines':'Fewer than two journal lines','unbalanced-entry':'Unbalanced journal entry'};
+      $('[data-bk-report]',f).innerHTML=`
+        <div class="panel"><h3>Ledger integrity through ${esc(fmtDate(end))}</h3><div class="tbl-wrap"><table><tbody>
+        ${row('Journal entries',r.count)}${row('Debits',money(r.debit/100))}${row('Credits',money(r.credit/100))}
+        ${row('Net difference',money((r.debit-r.credit)/100))}${row('Detected exceptions',r.issues.length)}
+        </tbody></table></div></div>
+        ${r.issues.length?`<div class="panel"><h3>Exceptions (first 100)</h3><div class="tbl-wrap"><table><tbody>${r.issues.slice(0,100).map(i=>row(issueName[i.code]||i.code,i.id||'Unknown entry')).join('')}</tbody></table></div></div>`:''}
+        <div class="panel"><h3>Bank and credit card review</h3><div class="tbl-wrap"><table><thead><tr><th>Account</th><th>Latest statement on or before date</th><th>Coverage</th></tr></thead><tbody>
+        ${r.recon.map(a=>`<tr><td>${esc(a.name)}</td><td>${a.statementDate?esc(fmtDate(a.statementDate)):'None'}</td><td>${a.exactDate?'Statement dated at cutoff':'Review cutoff coverage'}</td></tr>`).join('')||'<tr><td colspan="3">No active bank/card accounts.</td></tr>'}
+        </tbody></table></div><div class="pad muted">Statement dates do not prove reconciliation accuracy. Review outstanding items and statement evidence.</div></div>
+        <div class="panel"><h3>Preparation backlog</h3><div class="tbl-wrap"><table><tbody>
+        ${row('Bank lines awaiting review through date',r.pendingBank)}${row('Undated bank lines awaiting review',r.undatedBank)}
+        ${row('Current receipt inbox (all dates)',r.receiptInbox)}${row('Current failed receipt reads',r.failedReceipts)}
+        ${row('Current unresolved client questions',r.openQuestions)}
+        </tbody></table></div></div>
+        <div class="panel"><h3>Control-account balances</h3><div class="tbl-wrap"><table><tbody>${r.controlBalances.map(a=>row(a.name,money(a.cents/100))).join('')||row('No A/R or A/P accounts','—')}</tbody></table></div>
+        <div class="pad muted">Manually reconcile these balances to dated aging reports, validate sales-tax accounts against filed returns, and review inventory, assets, accruals and source documents before locking the period.</div></div>`;
+    }catch(e){$('[data-bk-report]',f).innerHTML='';f.err(e.message)}
+  };
+  f.onsubmit=e=>{e.preventDefault();run()};run();
+}
+function bkSettlementModal(){
+  const company=CO;
+  const banks=S.accounts.filter(a=>a.detail==='bank'&&a.active!==false&&(!a.currency||a.currency==='CAD'));
+  const f=openModal('Restaurant settlement review',`
+    <p class="muted">Paste a normalized CAD settlement worksheet, one row per payout. This is a manual preview, not a POS connection or a posting.</p>
+    ${fld('bkSetBank','Payout bank account',`<select id="bkSetBank" required><option value="">Choose…</option>${banks.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select>`)}
+    ${fld('bkSetText','Settlement worksheet',`<textarea id="bkSetText" rows="8" maxlength="300000" placeholder="date,reference,sales,tax,tips,refunds,fees,net" spellcheck="false"></textarea>`,true)}
+    <p class="muted">Use sales before tax, tax and tips before refunds, total refunds (including applicable tax/tip reversals), fees, and actual net payout. Enter plain decimal amounts without currency symbols or commas. Include exactly the header shown. Adjustments not represented by these columns need manual review.</p>
+    <div data-bk-set-report></div>`,
+    '<button type="button" class="btn" data-close>Close</button><button type="submit" class="btn primary">Check settlements</button>','wide');
+  f.onsubmit=e=>{
+    e.preventDefault();if(CO!==company||ME?.role!=='owner')return closeModal();
+    f.err('');const out=$('[data-bk-set-report]',f);out.innerHTML='';
+    try{
+      const a=S.accounts.find(a=>a.id===$('#bkSetBank',f).value);
+      const rows=SumloraBookkeepingIntelligence.settlementRows($('#bkSetText',f).value);
+      const result=SumloraBookkeepingIntelligence.settlementMatches(rows,S.bankTxns,a);
+      const labels={candidate:'Candidate only',variance:'Payout variance',ambiguous:'Ambiguous match',missing:'No bank candidate'};
+      const counts=Object.fromEntries(Object.keys(labels).map(k=>[k,result.filter(r=>r.status===k).length]));
+      out.innerHTML=`<p>${Object.keys(labels).map(k=>esc(labels[k])+': '+counts[k]).join(' · ')}</p>
+      <div class="tbl-wrap"><table><thead><tr><th>Date / reference</th><th class="n">Expected</th><th class="n">Payout</th><th class="n">Variance</th><th>Bank candidates (±3 days)</th></tr></thead>
+      <tbody>${result.slice(0,200).map(r=>`<tr><td>${esc(r.date)} · ${esc(r.reference)}</td><td class="n">${money(r.expected/100)}</td><td class="n">${money(r.net/100)}</td><td class="n">${money(r.difference/100)}</td><td>${esc(labels[r.status])}${r.matches.length?` · ${r.matches.length}`:' '}</td></tr>`).join('')}</tbody></table></div>
+      <p class="muted">Showing ${Math.min(200,result.length)} of ${result.length} payouts. Verify candidates against processor reports and bank statements. Nothing is matched or posted automatically.</p>`;
+    }catch(e){f.err(e.message)}
+  };
 }
