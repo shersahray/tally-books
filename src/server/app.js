@@ -2323,7 +2323,7 @@ function createApp(opts) {
         if (d.status === 'pending') { try { preview = AUTO.writes(ctx.store, d).filter(w => w.collection === 'entries').flatMap(w => w.data.lines); } catch (e) { problem = e.message; } }
         return { ...d, preview, problem, stale: d.status === 'pending' && d.basis !== snapshot };
       });
-      return { config: AUTO.cfg(ctx.store), run: ctx.store.getSetting('automationRun'), items };
+      return { config: AUTO.cfg(ctx.store), run: ctx.store.getSetting('automationRun'), ...AUTO.triage(items) };
     }],
     ['PUT', /^\/automation$/, async (ctx, req) => {
       ownerOnly(ctx.user);
@@ -3345,9 +3345,19 @@ function createApp(opts) {
       send(res, 200, JSON.stringify(body, null, 2), { 'Content-Type': MIME['.json'], 'Content-Disposition': `attachment; filename="${name}"` });
     }],
     ['POST', /^\/restore$/, async (ctx, req) => {
-      const body = await readJson(req, 50 * 1024 * 1024);
       ownerOnly(ctx.user);
-      if (body.format !== BACKUP_FORMAT) throw new ValidationError('That file isn’t a Sumlora backup.');
+      const body = await readJson(req, 50 * 1024 * 1024);
+      if (!body || body.format !== BACKUP_FORMAT || body.version !== 1 ||
+          !Array.isArray(body.accounts) || !Array.isArray(body.entries))
+        throw new ValidationError('Expected a version 1 Sumlora backup with accounts and entries.');
+      // Reject malformed or duplicate records before taking a snapshot or clearing the books.
+      for (const c of COLLECTIONS) {
+        if (body[c] === undefined) continue;
+        const records = body[c];
+        if (!Array.isArray(records) || records.some(r => !r || typeof r.id !== 'string' || !r.id) ||
+            new Set(records.map(r=>r.id)).size !== records.length)
+          throw new ValidationError('Malformed or duplicate backup records: '+c);
+      }
       const company = validateCompany(body.company || {});
       // Keep a copy of what's about to be replaced, in the data folder, in case the wrong file was chosen.
       const snapDir = path.join(opts.dataDir, 'before-restore');
