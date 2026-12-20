@@ -203,3 +203,18 @@ test('areas for this batch’s settings and records: payroll settings, workflows
   assert.equal(R.recordArea('payruns', { void: { date: '2026-10-01' } }), 'payroll');
   assert.equal(R.recordArea('entries', { type: 'payremit' }), 'payroll');
 });
+
+
+test('integration P&L preview is authenticated, owner-only, read-only, restricted and versioned', async () => {
+  const url=c('/integrations/v1/profit-and-loss?from=2026-09-01&to=2026-09-30');
+  assert.equal((await req(null,'GET',url)).status,401);
+  assert.equal((await req(staff,'GET',url)).status,403);
+  const r=await req(owner,'GET',url);
+  assert.equal(r.status,200,JSON.stringify(r.json));
+  assert.deepEqual(Object.keys(r.json).sort(),['schemaVersion','basis','currency','units','from','to','revenue','costOfSales','operatingExpenses','netIncome','closed'].sort());
+  assert.equal(r.json.schemaVersion,1);
+  assert.equal(r.json.netIncome,r.json.revenue-r.json.costOfSales-r.json.operatingExpenses);
+  assert.equal((await req(owner,'GET',c('/integrations/v1/profit-and-loss?from=2026-02-30&to=2026-09-30'))).status,400);
+  assert.equal((await req(owner,'POST',url,{})).status,404);
+  assert.equal((await req(owner,'GET','/api/c/nonexistent/integrations/v1/profit-and-loss')).status,404);
+});

@@ -176,7 +176,7 @@ function vReviewPage(){
   if(!staff)R.tab='questions';
   const qOpen=S.questions.filter(q=>q.status!=='resolved');
   const tabs=staff?[['check','Needs a look'],['questions',`Questions${qOpen.length?` (${qOpen.length})`:''}`]]:[];
-  let h=head(staff?'Review':'Questions',staff?'Before you close a month: what needs a look, and questions to and from the client':'Questions from your bookkeeper about your transactions',staff?((ME.role==='owner'?'<button class="btn" data-rvact="close-review">Month-end diagnostics</button><button class="btn" data-rvact="settlements">Settlement review</button>':'')+'<button class="btn" data-rvact="reclass">Reclassify transactions</button>'):'')
+  let h=head(staff?'Review':'Questions',staff?'Before you close a month: what needs a look, and questions to and from the client':'Questions from your bookkeeper about your transactions',staff?((ME.role==='owner'?'<button class="btn" data-rvact="close-review">Month-end diagnostics</button><button class="btn" data-rvact="settlements">Settlement review</button><button class="btn" data-rvact="backup-preflight">Backup preflight</button>':'')+'<button class="btn" data-rvact="reclass">Reclassify transactions</button>'):'')
     +(tabs.length?`<div class="tabs" role="tablist">${tabs.map(([k,v])=>`<button role="tab" data-rvtab="${k}" aria-selected="${R.tab===k}">${v}</button>`).join('')}</div>`:'');
   if(R.tab==='questions'){
     const list=S.questions.slice().sort((a,b)=>(a.status==='resolved')-(b.status==='resolved')||(b.thread[b.thread.length-1].at-a.thread[a.thread.length-1].at));
@@ -195,6 +195,7 @@ function vReviewPage(){
 async function reviewClick(e,t,d){
   if(d.rvtab){S.review.tab=d.rvtab;renderMain();return true}
   if(d.rvact==='close-review'){if(ME?.role==='owner')bkCloseReviewModal();return true}
+  if(d.rvact==='backup-preflight'){if(ME?.role==='owner')bkBackupPreflightModal();return true}
   if(d.rvact==='settlements'){if(ME?.role==='owner')bkSettlementModal();return true}
   if(d.rvact==='reclass'){reclassForm();return true}
   if(d.qopen){e.stopPropagation();questionView(d.qopen,()=>renderMain());return true}
@@ -209,8 +210,8 @@ function bkCloseReviewModal(){
   const f=openModal('Month-end diagnostics',`
     <p class="muted">Review the loaded books through a selected date. A clean diagnostic is not a completed reconciliation or an accounting sign-off.</p>
     ${fld('bkEnd','Closing date',`<input id="bkEnd" type="date" max="${today()}" value="${addDays(today().slice(0,7)+'-01',-1)}" required>`)}
-    <div data-bk-report></div>`,
-    '<button type="button" class="btn" data-close>Close</button><button type="submit" class="btn primary">Run checks</button>','wide');
+    <div class="bk-diagnostics" data-bk-report></div>`,
+    '<button type="button" class="btn" data-close>Close</button><button type="button" class="btn" data-bk-export>Download working paper</button><button type="submit" class="btn primary">Run checks</button>','wide');
   const run=()=>{
     if(CO!==company||ME?.role!=='owner')return closeModal();
     f.err('');
@@ -238,6 +239,16 @@ function bkCloseReviewModal(){
         <div class="pad muted">Manually reconcile these balances to dated aging reports, validate sales-tax accounts against filed returns, and review inventory, assets, accruals and source documents before locking the period.</div></div>`;
     }catch(e){$('[data-bk-report]',f).innerHTML='';f.err(e.message)}
   };
+  $('[data-bk-export]',f).onclick=()=>{
+    if(CO!==company||ME?.role!=='owner')return closeModal();
+    f.err('');
+    try{
+      const end=$('#bkEnd',f).value;
+      if(end>today())throw new Error('Choose a closing date no later than today.');
+      const paper=SumloraBookkeepingIntelligence.workingPaper({...S,companyId:CO},end);
+      saveFile('closing-diagnostics_'+end+'.json',new Blob([JSON.stringify(paper,null,2)],{type:'application/json'}));
+    }catch(e){f.err(e.message)}
+  };
   f.onsubmit=e=>{e.preventDefault();run()};run();
 }
 function bkSettlementModal(){
@@ -248,7 +259,7 @@ function bkSettlementModal(){
     ${fld('bkSetBank','Payout bank account',`<select id="bkSetBank" required><option value="">Choose…</option>${banks.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select>`)}
     ${fld('bkSetText','Settlement worksheet',`<textarea id="bkSetText" rows="8" maxlength="300000" placeholder="date,reference,sales,tax,tips,refunds,fees,net" spellcheck="false"></textarea>`,true)}
     <p class="muted">Use sales before tax, tax and tips before refunds, total refunds (including applicable tax/tip reversals), fees, and actual net payout. Enter plain decimal amounts without currency symbols or commas. Include exactly the header shown. Adjustments not represented by these columns need manual review.</p>
-    <div data-bk-set-report></div>`,
+    <div class="bk-diagnostics" data-bk-set-report></div>`,
     '<button type="button" class="btn" data-close>Close</button><button type="submit" class="btn primary">Check settlements</button>','wide');
   f.onsubmit=e=>{
     e.preventDefault();if(CO!==company||ME?.role!=='owner')return closeModal();
@@ -264,5 +275,33 @@ function bkSettlementModal(){
       <tbody>${result.slice(0,200).map(r=>`<tr><td>${esc(r.date)} · ${esc(r.reference)}</td><td class="n">${money(r.expected/100)}</td><td class="n">${money(r.net/100)}</td><td class="n">${money(r.difference/100)}</td><td>${esc(labels[r.status])}${r.matches.length?` · ${r.matches.length}`:' '}</td></tr>`).join('')}</tbody></table></div>
       <p class="muted">Showing ${Math.min(200,result.length)} of ${result.length} payouts. Verify candidates against processor reports and bank statements. Nothing is matched or posted automatically.</p>`;
     }catch(e){f.err(e.message)}
+  };
+}
+
+function bkBackupPreflightModal(){
+  const co=CO;
+  const f=openModal('Backup preflight',`
+    <p class="muted">Check a downloaded Sumlora JSON backup on this device. Nothing is uploaded or restored. This does not verify file authenticity or replace a recovery rehearsal.</p>
+    ${fld('bkPreflightFile','Backup JSON file','<input id="bkPreflightFile" type="file" accept=".json,application/json">',true)}
+    <div class="bk-diagnostics" data-bk-preflight></div>`,
+    '<button type="button" class="btn" data-close>Close</button><button type="button" class="btn primary" data-bk-preflight-run>Check file</button>','wide');
+  const button=$('[data-bk-preflight-run]',f);
+  button.onclick=async()=>{
+    if(CO!==co||ME?.role!=='owner')return closeModal();
+    const file=$('#bkPreflightFile',f).files[0],out=$('[data-bk-preflight]',f);
+    f.err('');out.innerHTML='';
+    if(!file||file.size>50*1024*1024)return f.err('Choose a JSON backup no larger than 50 MB.');
+    button.disabled=true;
+    try{
+      const body=JSON.parse(await file.text());
+      if(CO!==co||ME?.role!=='owner'||!f.isConnected)return;
+      const p=SumloraBookkeepingIntelligence.backupPreflight(body);
+      out.innerHTML=`<div class="panel"><h3>Structure review — not restored</h3><div class="tbl-wrap"><table><tbody>
+      ${Object.entries(p.counts).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${v===null?'Not present':v}</td></tr>`).join('')}
+      <tr><td>Ledger exceptions</td><td class="n">${p.ledgerIssues}</td></tr>
+      <tr><td>Ledger difference</td><td class="n">${money((p.debit-p.credit)/100)}</td></tr>
+      </tbody></table></div></div><p class="muted">${p.warnings.length?p.warnings.map(esc).join(' '):'No structural exceptions detected by these limited checks.'} Keep the original backup private and test recovery in an isolated company.</p>`;
+    }catch(e){if(f.isConnected)f.err('Backup check failed: '+(e instanceof SyntaxError?'Invalid JSON.':e.message))}
+    finally{button.disabled=false}
   };
 }

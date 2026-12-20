@@ -2303,6 +2303,17 @@ function createApp(opts) {
   // Routes inside one company: /api/c/<companyId>/...
   const companyRoutes = [
     ['GET', /^\/state$/, ctx => state(ctx)],
+    // Session-authenticated read-only integration preview. No API tokens or write scope.
+    ['GET', /^\/integrations\/v1\/profit-and-loss$/, (ctx, req, m, res) => {
+      ownerOnly(ctx.user); needAllAreas(ctx.user, 'view');
+      const { from, to } = reportPeriod(new URL(req.url, 'http://localhost').searchParams, localDay(opts.now ? opts.now() : new Date()));
+      const totals = locationProfitAndLoss(ctx.store, from, to, false);
+      res.setHeader('Cache-Control', 'no-store');
+      return { schemaVersion: 1, basis: 'accrual', currency: 'CAD', units: 'cents', from, to,
+        revenue: totals.revenue, costOfSales: totals.costOfSales, operatingExpenses: totals.operatingExpenses,
+        netIncome: totals.netIncome, closed: totals.closed };
+    }],
+
     // Owner-only pilot. Drafts cannot be written via records/batch and are absent from /state.
     ['GET', /^\/automation$/, ctx => {
       ownerOnly(ctx.user); needAutomation(ctx.id);
