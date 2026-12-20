@@ -56,11 +56,13 @@ function vRestaurantGroup() {
   if (!data) return report + period + (state.error ? `<div class="banner err">${esc(state.error)}</div>` : '<div class="panel"><div class="empty">Loading reports…</div></div>');
 
   const visible = data.rows.filter(row => !row.locked && !row.billingRequired);
-  const totals = visible.reduce((total, row) => ({
-    revenue: total.revenue + row.revenue,
-    expenses: total.expenses + row.expenses,
-    netIncome: total.netIncome + row.netIncome,
-  }), { revenue: 0, expenses: 0, netIncome: 0 });
+  const totals = SumloraBookkeepingIntelligence.groupMetrics(data.rows);
+  const kpis = `<div class="chips">
+    <div class="chip"><div class="lbl">Available locations</div><div class="val">${totals.available} / ${totals.total}</div></div>
+    <div class="chip"><div class="lbl">Gross profit</div><div class="val">${amount(totals.grossProfit)}</div></div>
+    <div class="chip"><div class="lbl">Gross margin</div><div class="val">${totals.grossMargin===null?'—':esc(percent.format(totals.grossMargin))}</div></div>
+    <div class="chip"><div class="lbl">Closed locations</div><div class="val">${totals.closed} / ${totals.available}</div></div>
+  </div><p class="muted">Combined posted P&amp;L for available locations only; intercompany eliminations are not included.</p>`;
   const rows = data.rows.map(row => {
     const name = esc(row.name);
     if (row.locked) return `<tr><th scope="row">${name}</th><td colspan="5"><button type="button" class="btn sm" data-rg-unlock="${esc(row.id)}">Enter company code</button></td></tr>`;
@@ -83,7 +85,7 @@ function vRestaurantGroup() {
         accounts.map(account => `<tr><td>${esc([account.code, account.name].filter(Boolean).join(' '))}</td><td class="n">${amount(account.amount)}</td></tr>`).join('');
     }).join('')}<tr><th scope="row">Net income</th><td class="n"><b>${amount(selected.netIncome)}</b></td></tr></tbody></table></div></div>` : '';
 
-  return report + period + `<div class="panel"><div class="tbl-wrap"><table>
+  return report + period + kpis + `<div class="panel"><div class="tbl-wrap"><table>
     <thead><tr><th scope="col">Restaurant</th><th scope="col" class="n">Revenue</th><th scope="col" class="n">Expenses</th>
     <th scope="col" class="n">Net income</th><th scope="col" class="n">Net margin</th><th scope="col">Period status</th>
     </tr></thead><tbody>${rows}</tbody>${total}</table></div></div>` + detail;
