@@ -303,7 +303,7 @@
     ['U14', 'Supplementary unemployment benefits: illness', false], ['U15', 'Supplementary unemployment benefits: training', false], ['Y00', 'Pay in lieu of notice', true],
   ];
   const ROE_TYPES = ['B', 'M', 'O', 'S', 'E', 'H', 'W'];
-  const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+  const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && new Date(v + 'T00:00:00Z').toJSON()?.slice(0, 10) === v;
 
   /*
    * One ROE, as the screen saves it, with the employee and employer:
@@ -321,14 +321,20 @@
     if (!n.first || !n.last) p.push({ level: 'error', code: 'name' });
     for (const part of addressProblems(addressOf(emp))) p.push({ level: 'error', code: 'addr', part });
     if (!r || !/^[A-Z]$/.test(String(r.reason || '').charAt(0))) p.push({ level: 'error', code: 'reason' });
-    if (!isDate(r && r.firstDay) || !isDate(r && r.lastDay) || !isDate(r && r.finalEnd)) p.push({ level: 'error', code: 'dates' });
+    if (!isDate(r && r.firstDay) || !isDate(r && r.lastDay) || !isDate(r && r.finalEnd) || r.firstDay > r.lastDay || r.lastDay > r.finalEnd) p.push({ level: 'error', code: 'dates' });
     if (r && r.recall === 'Y' && !isDate(r.recallDate)) p.push({ level: 'error', code: 'recall' });
     if (!c || !ROE_TYPES.includes(c.type)) p.push({ level: 'error', code: 'calc' });
     else {
       const h = Math.ceil(num(c.hours));
       if (h < 1 || h > 8904) p.push({ level: 'error', code: 'hours' });
+      if (c.version !== 2) p.push({ level: 'error', code: 'legacy-calc' });
+      if (num(c.separationIssue)) p.push({ level: 'error', code: 'separation' });
       const pp1 = (c.periods || []).find(x => +x.n === 1);
-      if (!pp1 || !(r2(pp1.amount) >= 1)) p.push({ level: 'warn', code: 'pp1' });
+      const otherInsurable = ROE_OTHER_MONIES.some(([code, , ins]) => code === r.otherCd && ins) ? num(r.otherAmt) : 0;
+      const insurableSeparation = r2(num(c.vacation) + num(r.holAmt) + otherInsurable);
+      if ((num(r.holAmt) > 0 || otherInsurable > 0) && r.separationReviewed !== true) p.push({ level: 'error', code: 'separation-review' });
+      if (!pp1 || !(r2(pp1.amount) >= 1)) p.push({ level: 'error', code: 'pp1' });
+      else if (insurableSeparation > 0 && r2(pp1.amount) <= insurableSeparation) p.push({ level: 'error', code: 'separation' });
     }
     const contact = splitName(r && r.contact);
     if (!contact.first || !contact.last) p.push({ level: 'error', code: 'contact' });

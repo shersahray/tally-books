@@ -201,7 +201,7 @@ const lines = [
 const calc = P.roe({ freq: 'biweekly', finalPeriodEnd: '2026-09-26', lines });
 const roe = { reason: 'E', reasonCode: 'E03', firstDay: '2026-08-02', lastDay: '2026-09-26', finalEnd: '2026-09-26', occupation: 'Line cook', recall: 'N', contact: 'Sher Sahray',
   phone: '416 555 0100 x 7', holDate: '2026-10-12', holAmt: 160, otherCd: 'Y00', otherAmt: 900, comments: 'Back to school & studies',
-  calc: { type: calc.type, hours: calc.hours, vacation: calc.vacation, periods: calc.periods.map(p => ({ n: p.n, from: p.from, to: p.to, amount: p.amount })) } };
+  separationReviewed: true, calc: { version: 2, type: calc.type, hours: calc.hours, vacation: calc.vacation, periods: calc.periods.map(p => ({ n: p.n, from: p.from, to: p.to, amount: p.amount })) } };
 
 test('ROE XML: header, blocks in order, pay periods from the final one back to the first day worked', () => {
   const out = X.roeXml({ items: [{ roe, employee: roeEmp }], employer: { bn: '123456789RP0001' }, product: { vendor: 'Sumlora', name: 'Sumlora', version: '1.3.0' } });
@@ -221,7 +221,7 @@ test('ROE XML: header, blocks in order, pay periods from the final one back to t
   assert.deepEqual(X.kid(r, 'B14').children.map(c => [c.name, c.text]), [['CD', 'N']]);
   assert.equal(X.kid(r, 'B15A').text, '245', 'hours rounded up to a whole number');
   const pps = X.kids(X.kid(r, 'B15C'), 'PP');
-  assert.deepEqual(pps.map(p => [p.attrs.nbr, X.kid(p, 'AMT').text]), [['1', '2100.00'], ['2', '2100.00'], ['3', '0.00'], ['4', '2000.00']],
+  assert.deepEqual(pps.map(p => [p.attrs.nbr, X.kid(p, 'AMT').text]), [['1', '2500.00'], ['2', '2100.00'], ['3', '0.00'], ['4', '2000.00']],
     'PP1 is the final period; periods with no pay are 0.00; nothing before the first day worked');
   const b16 = X.kid(r, 'B16');
   assert.deepEqual(b16.children.map(c => [c.name, c.text]), [['CD', 'E03'], ['FN', 'Sher'], ['LN', 'Sahray'], ['AC', '416'], ['TEL', '5550100'], ['EXT', '7']]);
@@ -283,4 +283,21 @@ test('Server: employee address parts, ROE codes, transmitter and employer addres
     employerAddr: { line1: '1 Rideau St', city: 'Ottawa', prov: 'ON', postal: 'K1N 8S7' } } });
   assert.deepEqual(c.payroll.transmitter, { repId: 'AB12', name: 'Firm', contact: 'Sher S', phone: '613 555 1234', email: '', email2: 'b@c.ca' });
   assert.equal(c.payroll.employerAddr.postal, 'K1N8S7');
+});
+
+test('ROE export rejects stale calculations and unreviewed or unreconciled separation amounts',()=>{
+  const codes=r=>X.roeProblems(r,roeEmp,{bn:'123456789RP0001'}).filter(p=>p.level==='error').map(p=>p.code);
+  assert.ok(codes({...roe,calc:{...roe.calc,version:1}}).includes('legacy-calc'));
+  assert.ok(codes({...roe,separationReviewed:false}).includes('separation-review'));
+  assert.ok(codes({...roe,calc:{...roe.calc,separationIssue:1}}).includes('separation'));
+  assert.ok(codes({...roe,lastDay:'2026-09-27'}).includes('dates'));
+  assert.ok(codes({...roe,calc:{...roe.calc,periods:[{n:1,amount:0}]}}).includes('pp1'));
+});
+
+test('server retains corrected ROE calculation version and separation warning through employee save',()=>{
+  const base={name:'Ann Lee',prov:'ON',freq:'biweekly',payType:'salary',rate:50000};
+  const saved=V.validateRecord('employees','e1',{...base,roes:[{...roe,calc:{...roe.calc,separationIssue:1}}]}).roes[0];
+  assert.equal(saved.calc.version,2);assert.equal(saved.calc.separationIssue,1);assert.equal(saved.separationReviewed,true);
+  const old=V.validateRecord('employees','e1',{...base,roes:[{...roe,calc:{...roe.calc,version:undefined}}]}).roes[0];
+  assert.equal(old.calc.version,1);
 });

@@ -108,5 +108,41 @@
     return { ...totals, grossProfit: totals.revenue - totals.costOfSales, available: available.length, total: list(rows).length,
       grossMargin: totals.revenue > 0 ? (totals.revenue - totals.costOfSales) / totals.revenue : null };
   }
-  return { validDate, cents, closeReview, settlementRows, settlementMatches, groupMetrics };
+  // A versioned, local working-paper diagnostic, not a finalized engagement
+  // or historical aging report. Keep identifiers so exceptions can be traced.
+  function workingPaper(state, end) {
+    const review = closeReview(state, end);
+    return { format: 'sumlora-closing-diagnostics', version: 1, currency: 'CAD',
+      companyId: String(state.companyId || ''), company: String(state.company?.name || ''), revision: state.rev ?? null,
+      basis: 'posted-ledger-through-cutoff', status: 'preliminary-not-signed-off', review,
+      manualChecks: ['Dated A/R and A/P aging against GL','Bank statement evidence and outstanding items',
+        'Sales tax returns and liability accounts','Inventory and fixed assets','Accruals and adjusting entries','Independent reviewer sign-off'] };
+  }
+  // Portable JSON backups are data, not executable code. No restore or network
+  // request, no contents echoed. Attachments may require separate binary files.
+  function backupPreflight(body) {
+    if (!body || body.format !== 'tally-books-backup' || body.version !== 1 || !body.company ||
+        typeof body.company.name !== 'string' || !Array.isArray(body.accounts) || !Array.isArray(body.entries)) {
+      throw new Error('Expected a version 1 Sumlora backup with company, accounts and entries.');
+    }
+    const collections = ['accounts','entries','contacts','docs','bankTxns','recons','filings','employees','payruns','receipts','attachments','engagements'];
+    const counts = {}, warnings = [];
+    for (const name of collections) {
+      const items = body[name];
+      if (items === undefined) { counts[name] = null; continue; }
+      if (!Array.isArray(items) || items.some(r => !r || typeof r !== 'object' || typeof r.id !== 'string' || !r.id)) throw new Error('Malformed ' + name + ' collection.');
+      counts[name] = items.length;
+      if (new Set(items.map(r => r.id)).size !== items.length) warnings.push('Duplicate IDs in ' + name + '.');
+    }
+    const result = closeReview(body, '9999-12-31');
+    if (result.issues.length) warnings.push('Ledger exceptions: ' + result.issues.length + '.');
+    if (result.debit !== result.credit) warnings.push('Ledger debits and credits do not balance.');
+    const evidence = (counts.receipts || 0) + (counts.attachments || 0);
+    if (evidence) warnings.push('Receipt/attachment metadata found; binary files must be verified separately.');
+    if (counts.engagements === null) warnings.push('No engagement collection in this backup.');
+    return { version: 1, exportedAt: typeof body.exportedAt === 'string' ? body.exportedAt.slice(0, 30) : '', counts,
+      debit: result.debit, credit: result.credit, ledgerIssues: result.issues.length, warnings,
+      status: 'structure-only-not-restored' };
+  }
+  return { validDate, cents, closeReview, settlementRows, settlementMatches, groupMetrics, workingPaper, backupPreflight };
 });

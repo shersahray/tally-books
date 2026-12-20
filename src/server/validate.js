@@ -484,7 +484,7 @@ function validateEmployee(data) {
       // Block 16 can be a specific code (E03, K12…) and block 17C needs Service Canada's code for the other money.
       if (r.reasonCode !== undefined && r.reasonCode !== '' && !/^[A-Z]\d{2}$/.test(String(r.reasonCode))) throw new ValidationError('The ROE reason code isn’t valid.');
       if (r.otherCd !== undefined && r.otherCd !== '' && !/^[A-Z]\d{2}$/.test(String(r.otherCd))) throw new ValidationError('The ROE other money code isn’t valid.');
-      return { ...r, calc: c && { type: ['W', 'B', 'S', 'M'].includes(c.type) ? c.type : 'B', count: n(c.count), hours: n(c.hours), total: n(c.total), vacation: n(c.vacation), outside: n(c.outside),
+      return { ...r, calc: c && { type: ['W', 'B', 'S', 'M'].includes(c.type) ? c.type : 'B', count: n(c.count), hours: n(c.hours), total: n(c.total), vacation: n(c.vacation), outside: n(c.outside), version: c.version === 2 ? 2 : 1, separationIssue: n(c.separationIssue),
         due: isDate(c.due) ? c.due : '', periods: (Array.isArray(c.periods) ? c.periods : []).slice(0, 60).filter(isObj).map(p => ({ n: n(p.n), from: isDate(p.from) ? p.from : '', to: isDate(p.to) ? p.to : '', amount: n(p.amount) })) } };
     });
   }

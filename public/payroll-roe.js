@@ -1,7 +1,7 @@
 'use strict';
 /* ---------- Record of Employment (ROE) ----------
    When an employee leaves, or stops working for 7 days in a row, Service Canada needs a record of employment
-   within 5 days of the end of that pay period. Sumlora works out the blocks from the pay runs; you enter
+   by its applicable filing deadline. Sumlora works out the blocks from the pay runs; you enter
    them in ROE Web (or upload the ROE Web XML file), then keep the serial number here. The maths is PR.roe in
    payroll-calc.js; the XML is TallyXML.roeXml in payroll-xml.js. */
 
@@ -32,13 +32,15 @@ function roeForm(emp){
   const c=S.company,cfg=payCfg();
   const v=x=>x==null?'':esc(x);
   const f=openModal(`Record of employment · ${emp.name}`,`
-    <div class="muted" style="font-size:13px">When ${esc(emp.name)} leaves, or stops working for 7 days in a row, Service Canada needs a record of employment (ROE) within 5 days of the end of that pay period. Sumlora works out the figures from the pay runs. Enter them in ROE Web on Service Canada’s site, or upload the ROE XML file there, then save the ROE’s serial number here.</div>
+    <div class="muted" style="font-size:13px">When ${esc(emp.name)} leaves, or stops working for 7 days in a row, Service Canada needs a record of employment (ROE) by its applicable filing deadline. Sumlora works out the figures from the pay runs. Enter them in ROE Web on Service Canada’s site, or upload the ROE XML file there, then save the ROE’s serial number here.</div>
     ${since?`<div class="banner" style="margin:0"><span>${lines.length?`Only pay after ${fmtDate(since)}, the end of the last record of employment, is counted.`:`${esc(emp.name)} hasn’t been paid since the last record of employment (${fmtDate(since)}).`}</span></div>`:''}
     <div class="fields">
       ${fld('roReason','Reason (block 16)',`<select id="roReason"><option value="">Choose…</option>${PR.ROE_REASONS.map(([k,l])=>`<option value="${k}">${k} · ${esc(l)}</option>`).join('')}</select>`,true)}
       ${fld('roFirst','First day worked (block 10)',`<input type="date" id="roFirst" value="${v(since?(lines[0]?lines[0].from:''):(emp.hireDate||lines[0].from))}">${since?'<span class="hint">The first day worked after the last record of employment</span>':''}`)}
       ${fld('roLast','Last day for which paid (block 11)',`<input type="date" id="roLast" value="${v(last.to)}">`)}
       ${fld('roEnd','Final pay period ending date (block 12)',`<input type="date" id="roEnd" value="${v(last.to)}">`)}
+      ${fld('roInterrupt','First day of interruption of earnings (deadline calculation)', '<input type="date" id="roInterrupt">')}
+      ${fld('roInterruptEnd','End of pay period containing interruption (deadline calculation)', '<input type="date" id="roInterruptEnd">')}
       ${fld('roOcc','Occupation (block 13)',`<input type="text" id="roOcc" maxlength="100" value="${v(emp.occupation)}">`)}
       ${fld('roRecall','Expected date of recall (block 14)',`<select id="roRecall"><option value="U">Unknown</option><option value="N">Not returning</option><option value="Y">Returning on a date</option></select><input type="date" id="roRecallDate" hidden style="margin-top:6px">`)}
       ${fld('roContact','Contact person (block 16)',`<input type="text" id="roContact" maxlength="100" value="${v(typeof ME!=='undefined'&&ME?ME.name:'')}">`)}
@@ -51,29 +53,29 @@ function roeForm(emp){
         ${fld('roOtherCd','Other money (block 17C)',`<select id="roOtherCd"><option value="">None</option>${TallyXML.ROE_OTHER_MONIES.map(([k,l])=>`<option value="${k}">${k} · ${esc(l)}</option>`).join('')}</select>`)}
         ${fld('roOtherAmt','Amount',`<input type="number" id="roOtherAmt" step="0.01" min="0" inputmode="decimal">`)}
         ${fld('roComments','Comments (block 18)',`<textarea id="roComments" maxlength="160"></textarea>`,true)}
-      </div></details>
+      </div><label class="check"><input type="checkbox" id="roSeparationReviewed"> I reconciled insurable holiday and other separation payments to the final period's earnings, without double-counting.</label></details>
     <div data-roeout></div>
     ${fld('roSerial','ROE serial number, once submitted (optional)',`<input type="text" id="roSerial" maxlength="20" translate="no">`)}
     ${(emp.roes||[]).length?`<div><div class="flabel" style="margin-bottom:6px">Saved records of employment</div><div class="tbl-wrap"><table><tbody>${emp.roes.map((r,i)=>`<tr><td>${fmtDate(r.saved)}</td><td>${esc(r.reason)} · ${esc(ROE_REASON[r.reason]||'')}</td><td class="muted">${r.finalEnd?fmtDate(r.finalEnd):''}</td><td class="muted" translate="no">${esc(r.serial||'')}</td><td class="n" style="white-space:nowrap"><button type="button" class="btn sm" data-roeprint="${i}">Print</button> <button type="button" class="btn sm" data-roexml="${i}">ROE XML</button></td></tr>`).join('')}</tbody></table></div></div>`:''}`,
     `<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn" data-roeprint="now">Print</button><button type="button" class="btn" data-roexml="now">Download ROE XML</button><button type="submit" class="btn primary">Save ROE</button>`,'wide');
   const g=id=>$('#'+id,f).value.trim();
   const read=()=>{
-    const end=g('roEnd'),calc=end?PR.roe({freq:emp.freq,finalPeriodEnd:end,lines}):null;
+    const end=g('roEnd'),calc=end?PR.roe({freq:emp.freq,finalPeriodEnd:end,lines,interruptionDate:g('roInterrupt'),interruptionPeriodEnd:g('roInterruptEnd')}):null;
     return{reason:g('roReason'),firstDay:g('roFirst'),lastDay:g('roLast'),finalEnd:end,occupation:g('roOcc'),recall:g('roRecall'),recallDate:g('roRecall')==='Y'?g('roRecallDate'):'',
-      contact:g('roContact'),phone:g('roPhone'),holDate:g('roHolDate'),holAmt:r2(+g('roHolAmt')||0),otherCd:g('roOtherCd'),other:g('roOtherCd')?(TallyXML.ROE_OTHER_MONIES.find(x=>x[0]===g('roOtherCd'))||[])[1]||'':'',otherAmt:r2(+g('roOtherAmt')||0),comments:g('roComments'),serial:g('roSerial'),
-      calc:calc&&{type:calc.type,count:calc.count,hours:calc.hours,total:calc.totalEarnings,vacation:calc.vacation,due:calc.due,outside:calc.outside,periods:calc.periods.map(p=>({n:p.n,from:p.from,to:p.to,amount:p.amount}))}};
+      interruptionDate:g('roInterrupt'),interruptionPeriodEnd:g('roInterruptEnd'),separationReviewed:$('#roSeparationReviewed',f).checked,contact:g('roContact'),phone:g('roPhone'),holDate:g('roHolDate'),holAmt:r2(+g('roHolAmt')||0),otherCd:g('roOtherCd'),other:g('roOtherCd')?(TallyXML.ROE_OTHER_MONIES.find(x=>x[0]===g('roOtherCd'))||[])[1]||'':'',otherAmt:r2(+g('roOtherAmt')||0),comments:g('roComments'),serial:g('roSerial'),
+      calc:calc&&{version:calc.version,separationIssue:calc.separationIssue,type:calc.type,count:calc.count,hours:calc.hours,total:calc.totalEarnings,vacation:calc.vacation,due:calc.due,outside:calc.outside,periods:calc.periods.map(p=>({n:p.n,from:p.from,to:p.to,amount:p.amount}))}};
   };
   const render=()=>{$('#roRecallDate',f).hidden=g('roRecall')!=='Y';const r=read();$('[data-roeout]',f).innerHTML=r.calc?roeChecks(emp,r,lines)+roeBlocks(emp,r):''};
   f.addEventListener('input',render);f.addEventListener('change',render);render();
   f.addEventListener('click',ev=>{const x=ev.target.closest('[data-roexml]');if(x){f.err('');const r=x.dataset.roexml==='now'?read():emp.roes[+x.dataset.roexml];if(!r.calc){toast('Enter the final pay period ending date.',true);return}
       roeDownload([{roe:r,employee:emp}],f);return}
     const b=ev.target.closest('[data-roeprint]');if(!b)return;const r=b.dataset.roeprint==='now'?read():emp.roes[+b.dataset.roeprint];if(!r.calc){toast('Enter the final pay period ending date.',true);return}
-    printHTML(`<section class="stub roe-print"><header><div><b>${esc(c.name)}</b><div class="muted">Record of employment worksheet: enter these in ROE Web</div></div><div style="text-align:right"><b>${esc(emp.name)}</b><div class="muted">${fmtDate(r.saved||today())}</div></div></header>${roeBlocks(emp,r,true)}</section>`)});
+    printHTML(`<section class="stub roe-print"><header><div><b>${esc(c.name)}</b><div class="muted">Record of employment worksheet: enter these in ROE Web</div></div><div style="text-align:right"><b>${esc(emp.name)}</b><div class="muted">${fmtDate(r.saved||today())}</div></div></header>${r.calc.version!==2?'<p>Legacy calculation: do not rely on these figures without manual reconciliation.</p>':''}${roeBlocks(emp,r,true)}</section>`)});
   f.onsubmit=async ev=>{ev.preventDefault();f.err('');
     const r=read();
     if(!r.reason)return f.err('Choose the reason for issuing the ROE (block 16).');
     if(!r.firstDay||!r.lastDay||!r.finalEnd)return f.err('Enter the first day worked, the last day paid and the final pay period ending date.');
-    if(r.lastDay<r.firstDay)return f.err('The last day paid is before the first day worked.');
+    if(r.lastDay<r.firstDay||r.lastDay>r.finalEnd)return f.err('Check the order of first day worked, last day paid and final pay period ending date.');
     if(r.recall==='Y'&&!r.recallDate)return f.err('Enter the date they’re expected back.');
     if(since&&r.finalEnd<=since)return f.err('The final pay period ends before the last record of employment. Check the date.');
     if(r.otherAmt&&!r.otherCd)return f.err('Choose what the other money is (block 17C).');
@@ -90,8 +92,11 @@ function roeChecks(emp,r,lines){
   if(!/^\d{9}RP\d{4}$/.test(String(cfg.craAccount||'').replace(/\s/g,'')))w.push('Add your CRA payroll account number (block 5) in Settings → Payroll.');
   if(lines.length&&lines.every(l=>l.eiExempt))w.push(`${esc(emp.name)} is exempt from EI, so a record of employment usually isn’t needed.`);
   if(r.calc.outside)w.push(`${r.calc.outside} pay${r.calc.outside===1?' is':'s are'} after the final pay period ending date, so ${r.calc.outside===1?'it isn’t':'they aren’t'} counted. Check the date.`);
-  const days=Math.round((pd(r.calc.due)-pd(today()))/864e5);
-  w.push(days<0?`<b class="neg">It was due ${fmtDate(r.calc.due)}.</b> Submit it as soon as you can.`:`Due by ${fmtDate(r.calc.due)}: 5 days after the final pay period ends.`);
+  if(r.calc.separationIssue)w.push('Separation vacation pay does not reconcile to the final insurable period. Review before filing.');
+  if(r.calc.due){
+    const days=Math.round((pd(r.calc.due)-pd(today()))/864e5);
+    w.push(days<0?`<b class="neg">It was due ${fmtDate(r.calc.due)}.</b> Review your dates and submit as soon as possible.`:`Calculated electronic deadline: ${fmtDate(r.calc.due)}. Confirm the interruption dates.`);
+  }else w.push('Enter the first day of interruption and the end of its pay period to calculate a deadline.');
   return w.map(x=>`<div class="banner" style="margin:0 0 8px"><span>${x}</span></div>`).join('');
 }
 
@@ -120,7 +125,7 @@ function roeBlocks(emp,r,print){
     ${row('17C','Other money',r.otherAmt?`${r.otherCd?`<span translate="no">${esc(r.otherCd)}</span> · <span>${esc(r.other)}</span>`:`<span translate="no">${esc(r.other)}</span>`} · ${money(r.otherAmt)}`:'—')}
     ${row('18','Comments',`<span translate="no">${esc(r.comments||'—')}</span>`)}
     ${r.serial?row('','ROE serial number',`<span translate="no">${esc(r.serial)}</span>`):''}
-  </tbody></table></div>${print?'':'<div class="muted" style="font-size:12.5px">Vacation pay paid because they’re leaving goes in block 17A, so it isn’t in block 15C.</div>'}`;
+  </tbody></table></div>${print?'':'<div class="muted" style="font-size:12.5px">Insurable vacation pay on leaving is included in both final-period earnings (15C) and block 17A. Review manual separation amounts against payroll.</div>'}`;
 }
 
 function printHTML(html){
@@ -134,7 +139,7 @@ function printHTML(html){
 /* ---------- ROE Web XML file ----------
    Service Canada's "payroll extract" bulk upload (FileVersion W-2.0). Each ROE goes in as a draft, so it's checked
    in ROE Web before it's submitted there; ROE Web gives the serial number. */
-const ROE_PROBLEM={bn:'Add your CRA payroll account number (123456789RP0001) in Settings → Payroll (block 5).',sin:'The social insurance number is missing or not valid (block 8).',
+const ROE_PROBLEM={'legacy-calc':'This saved ROE uses an older calculation. Reconcile it manually in ROE Web before filing.','separation':'Insurable separation payments do not reconcile to the final period. Review the payroll and ROE in ROE Web.','separation-review':'Confirm that insurable holiday and other separation payments are already included in final-period earnings.',bn:'Add your CRA payroll account number (123456789RP0001) in Settings → Payroll (block 5).',sin:'The social insurance number is missing or not valid (block 8).',
   name:'Enter the employee’s first and last name (block 9).',reason:'Choose the reason for issuing the ROE (block 16).',dates:'Enter the first day worked, the last day paid and the final pay period ending date.',
   recall:'Enter the date they’re expected back.',calc:'Enter the final pay period ending date.',hours:'Total insurable hours must be 1 to 8,904 (block 15A).',
   pp1:'There are no insurable earnings in the final pay period (block 15C, pay period 1). Check the final pay period ending date.',

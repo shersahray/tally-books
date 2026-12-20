@@ -845,23 +845,41 @@
    *   { from, to, payDate, insurable, hours, separationVac }   (separationVac: vacation pay paid because they left; it goes in block 17A)
    * Returns { type, count, periods: [{ n, from, to, amount }], totalEarnings, hours, vacation, outside }.
    */
-  function roe({ freq, finalPeriodEnd, lines }) {
+  function roe({ freq, finalPeriodEnd, lines, interruptionDate, interruptionPeriodEnd }) {
     const count = ROE_PERIODS[freq] || 27;
     const periods = roePeriods(freq, finalPeriodEnd, count).map(p => ({ ...p, amount: 0, hours: 0 }));
-    let vacation = 0, outside = 0;
+    let vacation = 0, outside = 0, separationIssue = 0;
     for (const l of lines) {
       const day = l.to || l.payDate;
       const p = periods.find(x => day >= x.from && day <= x.to);
-      vacation = r2(vacation + num(l.separationVac));
-      if (!p) { if (day > finalPeriodEnd) outside++; continue; }
-      p.amount = r2(p.amount + Math.max(0, num(l.insurable) - num(l.separationVac)));
+      const vac = num(l.separationVac);
+      if (!p) { if (day > finalPeriodEnd) outside++; if (vac) separationIssue++; continue; }
+      // Insurable termination vacation pay is already included in the payroll's
+      // insurable base. Report it in PP1 AND 17A; never subtract or add it twice.
+      if (vac) {
+        if (p.n !== 1 || vac < 0 || vac > num(l.insurable)) separationIssue++;
+        vacation = r2(vacation + Math.max(0, vac));
+      }
+      p.amount = r2(p.amount + Math.max(0, num(l.insurable)));
       p.hours = r2(p.hours + num(l.hours));
     }
     return {
       type: ROE_TYPE[freq] || 'B', count, periods,
-      totalEarnings: r2(periods.reduce((t, p) => t + p.amount, 0)), hours: Math.round(periods.reduce((t, p) => t + p.hours, 0)),
-      vacation, outside, due: addD(finalPeriodEnd, 5),
+      version: 2, totalEarnings: r2(periods.reduce((t, p) => t + p.amount, 0)), hours: Math.ceil(r2(periods.reduce((t, p) => t + p.hours, 0))),
+      vacation, outside, separationIssue, due: roeDue(freq, interruptionDate, interruptionPeriodEnd),
     };
+  }
+  // ESDC's electronic ROE deadline depends on the interruption, not necessarily
+  // the last paid period (block 12). Do not guess either of the two dates.
+  function roeDue(freq, interruption, end) {
+    const valid = x => /^\d{4}-\d{2}-\d{2}$/.test(String(x || '')) && new Date(x + 'T00:00:00Z').toJSON()?.slice(0, 10) === x;
+    if (!valid(interruption) || !valid(end) || interruption > end || !ROE_TYPE[freq]) return '';
+    const period = roePeriods(freq, end, 1)[0];
+    if (interruption < period.from) return '';
+    const five = addD(end, 5);
+    if (freq !== 'monthly') return five;
+    const fifteen = addD(interruption, 15);
+    return five < fifteen ? five : fifteen;
   }
   /**
    * The pays that belong on a new ROE: only those after the employee's previous ROE. An ROE covers the pay since the
@@ -1045,6 +1063,6 @@
 
   return { calc, remitSplit, remittanceDue, remitPeriodEnd, remitKey, remitPeriodFor, remitDueFor, periodOfKey, REMIT_FREQS, REMIT_FREQ_LABEL, isBusinessDay, nextBusinessDay, addBusinessDays, dueHolidays, remitAccountProblem, tableFor, BENEFIT_KINDS, FREQUENCIES, FREQ_LABEL, PROVINCES, EMPLOYEE_ITEMS, EMPLOYER_ITEMS, TABLES, r2,
     yearEnd, sinProblem, slipsDue, hsfRateFor, YEAR_LIMITS,
-    holidays, holidaysBetween, holidayWindow, holidayPay, vacationRate, serviceYears, vacationBase, holidayCurrentEarnings, roe, roeSince, roePeriods, ROE_PERIODS, ROE_REASONS, addDays: addD, daysBetween,
+    holidays, holidaysBetween, holidayWindow, holidayPay, vacationRate, serviceYears, vacationBase, holidayCurrentEarnings, roe, roeDue, roeSince, roePeriods, ROE_PERIODS, ROE_REASONS, addDays: addD, daysBetween,
     OVERTIME, overtimeRule, workWeeks, splitHours, overtime, EHT, ehtRate, ontarioRemuneration, eht, WSIB_MAX, wsibPremium, wsibPeriod, wsibReport, reverseLines, laterRuns };
 });
