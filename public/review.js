@@ -176,7 +176,7 @@ function vReviewPage(){
   if(!staff)R.tab='questions';
   const qOpen=S.questions.filter(q=>q.status!=='resolved');
   const tabs=staff?[['check','Needs a look'],['questions',`Questions${qOpen.length?` (${qOpen.length})`:''}`]]:[];
-  let h=head(staff?'Review':'Questions',staff?'Before you close a month: what needs a look, and questions to and from the client':'Questions from your bookkeeper about your transactions',staff?((ME.role==='owner'?'<button class="btn" data-rvact="close-review">Month-end diagnostics</button><button class="btn" data-rvact="settlements">Settlement review</button><button class="btn" data-rvact="backup-preflight">Backup preflight</button>':'')+'<button class="btn" data-rvact="reclass">Reclassify transactions</button>'):'')
+  let h=head(staff?'Review':'Questions',staff?'Before you close a month: what needs a look, and questions to and from the client':'Questions from your bookkeeper about your transactions',staff?((ME.role==='owner'?'<button class="btn" data-rvact="close-review">Month-end diagnostics</button><button class="btn" data-rvact="settlements">Settlement review</button><button class="btn" data-rvact="backup-preflight">Backup preflight</button><button class="btn" data-rvact="onboarding">Client onboarding</button>':'')+'<button class="btn" data-rvact="reclass">Reclassify transactions</button>'):'')
     +(tabs.length?`<div class="tabs" role="tablist">${tabs.map(([k,v])=>`<button role="tab" data-rvtab="${k}" aria-selected="${R.tab===k}">${v}</button>`).join('')}</div>`:'');
   if(R.tab==='questions'){
     const list=S.questions.slice().sort((a,b)=>(a.status==='resolved')-(b.status==='resolved')||(b.thread[b.thread.length-1].at-a.thread[a.thread.length-1].at));
@@ -197,6 +197,7 @@ async function reviewClick(e,t,d){
   if(d.rvact==='close-review'){if(ME?.role==='owner')bkCloseReviewModal();return true}
   if(d.rvact==='backup-preflight'){if(ME?.role==='owner')bkBackupPreflightModal();return true}
   if(d.rvact==='settlements'){if(ME?.role==='owner')bkSettlementModal();return true}
+  if(d.rvact==='onboarding'){if(ME?.role==='owner')bkOnboardingModal();return true}
   if(d.rvact==='reclass'){reclassForm();return true}
   if(d.qopen){e.stopPropagation();questionView(d.qopen,()=>renderMain());return true}
   if(d.notdup){if(await putCompany({...strip(S.company),notDuplicates:[...(S.company.notDuplicates||[]),d.notdup].slice(-500)}))toast('Marked as not a duplicate');return true}
@@ -227,6 +228,7 @@ function bkCloseReviewModal(){
         ${row('Net difference',money((r.debit-r.credit)/100))}${row('Detected exceptions',r.issues.length)}
         </tbody></table></div></div>
         ${r.issues.length?`<div class="panel"><h3>Exceptions (first 100)</h3><div class="tbl-wrap"><table><tbody>${r.issues.slice(0,100).map(i=>row(issueName[i.code]||i.code,i.id||'Unknown entry')).join('')}</tbody></table></div></div>`:''}
+        <div class="panel"><h3>Trial balance — posted account balances</h3><div class="tbl-wrap"><table><thead><tr><th>Account</th><th class="n">Debit</th><th class="n">Credit</th></tr></thead><tbody>${r.trialBalance.slice(0,200).map(a=>`<tr><td>${esc(a.name||a.id)}</td><td class="n">${money(a.debit/100)}</td><td class="n">${money(a.credit/100)}</td></tr>`).join('')}</tbody></table></div><div class="pad muted">Showing ${Math.min(r.trialBalance.length,200)} of ${r.trialBalance.length} accounts. Full balances are in the working paper.</div></div>
         <div class="panel"><h3>Bank and credit card review</h3><div class="tbl-wrap"><table><thead><tr><th>Account</th><th>Latest statement on or before date</th><th>Coverage</th></tr></thead><tbody>
         ${r.recon.map(a=>`<tr><td>${esc(a.name)}</td><td>${a.statementDate?esc(fmtDate(a.statementDate)):'None'}</td><td>${a.exactDate?'Statement dated at cutoff':'Review cutoff coverage'}</td></tr>`).join('')||'<tr><td colspan="3">No active bank/card accounts.</td></tr>'}
         </tbody></table></div><div class="pad muted">Statement dates do not prove reconciliation accuracy. Review outstanding items and statement evidence.</div></div>
@@ -260,17 +262,21 @@ function bkSettlementModal(){
     ${fld('bkSetText','Settlement worksheet',`<textarea id="bkSetText" rows="8" maxlength="300000" placeholder="date,reference,sales,tax,tips,refunds,fees,net" spellcheck="false"></textarea>`,true)}
     <p class="muted">Use sales before tax, tax and tips before refunds, total refunds (including applicable tax/tip reversals), fees, and actual net payout. Enter plain decimal amounts without currency symbols or commas. Include exactly the header shown. Adjustments not represented by these columns need manual review.</p>
     <div class="bk-diagnostics" data-bk-set-report></div>`,
-    '<button type="button" class="btn" data-close>Close</button><button type="submit" class="btn primary">Check settlements</button>','wide');
+    '<button type="button" class="btn" data-close>Close</button><button type="button" class="btn" data-bk-set-export>Download report</button><button type="submit" class="btn primary">Check settlements</button>','wide');
+  const report=()=>SumloraBookkeepingIntelligence.settlementReport({...S,companyId:CO},
+    SumloraBookkeepingIntelligence.settlementRows($('#bkSetText',f).value),S.accounts.find(a=>a.id===$('#bkSetBank',f).value));
+  $('[data-bk-set-export]',f).onclick=()=>{
+    if(CO!==company||ME?.role!=='owner')return closeModal();
+    try{const p=report();saveFile('settlement-review.json',new Blob([JSON.stringify(p,null,2)],{type:'application/json'}));}catch(e){f.err(e.message)}
+  };
   f.onsubmit=e=>{
     e.preventDefault();if(CO!==company||ME?.role!=='owner')return closeModal();
     f.err('');const out=$('[data-bk-set-report]',f);out.innerHTML='';
     try{
-      const a=S.accounts.find(a=>a.id===$('#bkSetBank',f).value);
-      const rows=SumloraBookkeepingIntelligence.settlementRows($('#bkSetText',f).value);
-      const result=SumloraBookkeepingIntelligence.settlementMatches(rows,S.bankTxns,a);
+      const p=report(),result=p.results;
       const labels={candidate:'Candidate only',variance:'Payout variance',ambiguous:'Ambiguous match',missing:'No bank candidate'};
-      const counts=Object.fromEntries(Object.keys(labels).map(k=>[k,result.filter(r=>r.status===k).length]));
-      out.innerHTML=`<p>${Object.keys(labels).map(k=>esc(labels[k])+': '+counts[k]).join(' · ')}</p>
+      const counts=p.counts;
+      out.innerHTML=`<p>Expected: ${money(p.totals.expected/100)} · Actual: ${money(p.totals.net/100)} · Absolute payout variance: ${money(p.absoluteVariance/100)}</p><p>${Object.keys(labels).map(k=>esc(labels[k])+': '+counts[k]).join(' · ')}</p>
       <div class="tbl-wrap"><table><thead><tr><th>Date / reference</th><th class="n">Expected</th><th class="n">Payout</th><th class="n">Variance</th><th>Bank candidates (±3 days)</th></tr></thead>
       <tbody>${result.slice(0,200).map(r=>`<tr><td>${esc(r.date)} · ${esc(r.reference)}</td><td class="n">${money(r.expected/100)}</td><td class="n">${money(r.net/100)}</td><td class="n">${money(r.difference/100)}</td><td>${esc(labels[r.status])}${r.matches.length?` · ${r.matches.length}`:' '}</td></tr>`).join('')}</tbody></table></div>
       <p class="muted">Showing ${Math.min(200,result.length)} of ${result.length} payouts. Verify candidates against processor reports and bank statements. Nothing is matched or posted automatically.</p>`;
@@ -304,4 +310,28 @@ function bkBackupPreflightModal(){
     }catch(e){if(f.isConnected)f.err('Backup check failed: '+(e instanceof SyntaxError?'Invalid JSON.':e.message))}
     finally{button.disabled=false}
   };
+}
+
+function bkOnboardingModal(){
+  const co=CO;
+  const f=openModal('Client onboarding review',
+    `<p class="muted">Check observed records and outstanding manual verification before accepting a client's books. This does not approve a go-live.</p>
+    ${fld('bkOnboardDate','Cutoff date',`<input id="bkOnboardDate" type="date" max="${today()}" value="${today()}">`)}
+    <div data-bk-onboard></div>`,
+    '<button type="button" class="btn" data-close>Close</button><button type="button" class="btn" data-bk-onboard-export>Download checklist</button><button type="submit" class="btn primary">Run checks</button>','wide');
+  const report=()=>{
+    const end=$('#bkOnboardDate',f).value;
+    if(end>today())throw new Error('Choose a date no later than today.');
+    return SumloraBookkeepingIntelligence.onboardingReview({...S,companyId:CO},end);
+  };
+  const run=()=>{
+    if(CO!==co||ME?.role!=='owner')return closeModal();
+    f.err('');const box=$('[data-bk-onboard]',f);box.innerHTML='';
+    try{const p=report();box.innerHTML=`<div class="tbl-wrap"><table><thead><tr><th>Check</th><th>Observation</th></tr></thead><tbody>${p.checks.map(c=>`<tr><td>${esc(c.label)}</td><td>${c.status==='observed'?'Observed — verify':'Review needed'}${c.count===undefined?'':' · '+c.count}</td></tr>`).join('')}</tbody></table></div><h3>Required manual verification</h3><ul>${p.manualChecks.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`;}catch(e){f.err(e.message)}
+  };
+  $('[data-bk-onboard-export]',f).onclick=()=>{
+    if(CO!==co||ME?.role!=='owner')return closeModal();
+    try{saveFile('client-onboarding.json',new Blob([JSON.stringify(report(),null,2)],{type:'application/json'}));}catch(e){f.err(e.message)}
+  };
+  f.onsubmit=e=>{e.preventDefault();run()};run();
 }

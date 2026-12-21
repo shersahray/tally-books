@@ -113,4 +113,17 @@ function decide(s,id,body,user,apply){s.transaction(()=>{const d=current(s,id,bo
   const next={...d,status:action==='approve'?'approved':'rejected',version:d.version+1,history:[...d.history,{action,by:user.username,at:Date.now(),reason}],postedIds:posted.filter(x=>x.collection==='entries').map(x=>x.id)};
   s.put(COL,id,next);s.audit(user,'automation-'+action,{id,summary:`${action==='approve'?'Approved and posted':'Rejected'} automation draft${reason?': '+reason:''}`,before:d,after:next});
 });}
-module.exports={cfg,prepare,suggestion,basis,writes,edit,decide,COL};
+// Read-only triage; 'reviewable' never means approved or guaranteed to post.
+function triage(items) {
+  const counts={blocked:0,stale:0,reviewable:0,decided:0};
+  const ranked=items.map(d=>{
+    const queue=d.status!=='pending'?'decided':d.stale?'stale':
+      (d.problem||d.warnings?.length||!d.preview?.length)?'blocked':'reviewable';
+    counts[queue]++;
+    return {...d,queue};
+  });
+  const priority={blocked:0,stale:1,reviewable:2,decided:3};
+  ranked.sort((a,b)=>priority[a.queue]-priority[b.queue]||String(a.date||'').localeCompare(String(b.date||''))||String(a.id).localeCompare(String(b.id)));
+  return {counts,items:ranked};
+}
+module.exports={triage,cfg,prepare,suggestion,basis,writes,edit,decide,COL};

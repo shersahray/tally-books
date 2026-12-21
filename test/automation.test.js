@@ -31,7 +31,7 @@ test('disabled by default, private drafts cannot bypass the posting API, company
 });
 test('prepare/edit do not post; approval posts balanced HST entry once, with audit trail',async()=>{
  const id=await company();bankLine(id);rule(id);await enable(id);let d=await draft(id);
- assert.equal(d.proposal.account,'a6500');assert.equal(st(id).list('entries').length,0);assert.equal(d.preview.reduce((s,l)=>s+l.debit-l.credit,0),0);
+ assert.equal(d.proposal.account,'a6500');assert.equal(d.queue,'reviewable');assert.equal((await req('GET',route(id))).json.counts.reviewable,1);assert.equal(st(id).list('entries').length,0);assert.equal(d.preview.reduce((s,l)=>s+l.debit-l.credit,0),0);
  const edited=await req('PUT',route(id,'/drafts/'+encodeURIComponent(d.id)),{version:d.version,account:'a6500',contactId:'',tax:'std'});assert.equal(edited.status,200,JSON.stringify(edited.json));
  assert.equal(st(id).list('entries').length,0);d=await draft(id);assert.equal(d.history[0].action,'edited');
  const results=await Promise.all([decide(id,d),decide(id,d)]);assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);

@@ -4,12 +4,13 @@ function automationPanel(){
   if(!ME||ME.role!=='owner'||!S.automationEntitled)return '';
   return `<div class="panel" style="max-width:640px;margin-top:16px"><h3>Bookkeeping automation</h3><div class="pad"><p>Prepare bank transactions and receipt matches for your approval. Drafts stay outside the books until approved. Disabled by default for each company.</p><button type="button" class="btn" data-automation-open>Open approval inbox</button></div></div>`;
 }
-async function automationInbox(company=CO){
+async function automationInbox(company=CO, queue="all"){
   if(company!==CO||!S.automationEntitled)return;
   const url=`/api/c/${encodeURIComponent(company)}/automation`;
   try{
     const data=await api('GET',url);if(company!==CO)return;
-    const c=data.config, pending=data.items.filter(d=>d.status==='pending'),history=data.items.filter(d=>d.status!=='pending');
+    const c=data.config, pending=data.items.filter(d=>d.status==='pending'&&(queue==='all'||d.queue===queue)),history=data.items.filter(d=>d.status!=='pending').sort((a,b)=>(a.history?.at(-1)?.at||0)-(b.history?.at(-1)?.at||0));
+    const labels={all:'All pending',blocked:'Resolve issue',stale:'Refresh required',reviewable:'Ready for human review'};
     const f=openModal('Automation approval inbox',`<p><b translate="no">${esc(S.company.name)}</b> · Nothing posts without owner approval.</p>
       <div class="fields"><label class="check"><input id="autoOn" type="checkbox" ${c.on?'checked':''}> Enable approval inbox for this company</label>
       <label class="check"><input id="autoBackground" type="checkbox" ${c.background?'checked':''}> Prepare in the background every minute</label>
@@ -17,10 +18,12 @@ async function automationInbox(company=CO){
       <p class="muted">Receipt reading uses the existing company AI setting. Standalone receipts, ambiguous matches and foreign currency remain flagged for review.</p>
       <div class="actions"><button type="button" class="btn" data-auto-settings ${ME.readOnly?'disabled':''}>Save automation settings</button><button type="button" class="btn" data-auto-refresh ${!c.on||ME.readOnly?'disabled':''}>Prepare / refresh</button></div>
       ${data.run?`<p class="muted">Last preparation: ${esc(new Date(data.run.at).toLocaleString())}${data.run.error?' · '+esc(data.run.error):''}</p>`:''}
-      <h3>Waiting for approval (${pending.length})</h3>${pending.length?pending.slice(0,200).map(d=>`<div class="toolbar"><span class="grow"><b translate="no">${esc(d.title)}</b><br>${esc(d.date)} · ${money(d.amount)} · ${esc(d.proposal.confidence)} confidence${d.stale?' · Refresh needed':''}</span><button type="button" class="btn" data-auto-detail="${esc(d.id)}">Review</button></div>`).join(''):'<p>No prepared items. Enable this company and select Prepare / refresh.</p>'}
+      <div class="field"><label for="autoQueue">Review queue</label><select id="autoQueue">${Object.entries(labels).map(([k,v])=>`<option value="${k}" ${k===queue?'selected':''}>${v}${data.counts&&k!=='all'?' ('+data.counts[k]+')':''}</option>`).join('')}</select></div>
+      <h3>Waiting for review (${pending.length})</h3>${pending.length?pending.slice(0,200).map(d=>`<div class="toolbar"><span class="grow"><b translate="no">${esc(d.title)}</b><br>${esc(d.date)} · ${money(d.amount)} · ${esc(d.proposal.confidence)} confidence${d.queue?' · '+esc(labels[d.queue]||d.queue):''}</span><button type="button" class="btn" data-auto-detail="${esc(d.id)}">Review</button></div>`).join(''):'<p>No prepared items. Enable this company and select Prepare / refresh.</p>'}
       ${pending.length>200?'<p>Showing the first 200 items. Process these and refresh.</p>':''}
       <details><summary>Decision history (${history.length})</summary>${history.slice(-100).reverse().map(d=>`<p translate="no">${esc(d.title)} · ${esc(d.status)}${(d.history||[]).map(h=>`<br>${esc(h.action)} · ${esc(h.by)} · ${esc(new Date(h.at).toLocaleString())}${h.reason?' · '+esc(h.reason):''}`).join('')}</p>`).join('')}</details>`, '<button type="button" class="btn" data-close>Close</button>', 'wide');
-    const task=async fn=>{if(company!==CO){closeModal();return;}$$('button',f).forEach(b=>b.disabled=true);try{await fn();closeModal();await load();await automationInbox(company);}catch(e){f.err(e.message);$$('button',f).forEach(b=>b.disabled=false);}};
+    const task=async fn=>{if(company!==CO){closeModal();return;}$$('button',f).forEach(b=>b.disabled=true);try{await fn();closeModal();await load();await automationInbox(company,queue);}catch(e){f.err(e.message);$$('button',f).forEach(b=>b.disabled=false);}};
+    $('#autoQueue',f).onchange=()=>automationInbox(company,$('#autoQueue',f).value);
     $('[data-auto-settings]',f).onclick=()=>task(()=>api('PUT',url,{on:$('#autoOn',f).checked,background:$('#autoBackground',f).checked,ai:$('#autoAI',f).checked}));
     $('[data-auto-refresh]',f).onclick=()=>task(()=>api('POST',url+'/prepare',{}));
     $$('[data-auto-detail]',f).forEach(btn=>btn.onclick=()=>automationDetail(data.items.find(d=>d.id===btn.dataset.autoDetail),company));
