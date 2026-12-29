@@ -1,7 +1,7 @@
-CO = '[Corporation name] inc.'
-NAME = '[Your full name]'
+CO = '9554-2551 Québec Inc.'
+NAME = 'Sher Sahray'
 EMAIL = 'shersahray@outlook.com'
-ADDR = '[mailing address]'
+ADDR = '290, rue North, Gatineau (Québec) J9H 6Y9'
 
 PRIVACY_EN = [
  ('h2', '1. Who we are'),
@@ -176,7 +176,7 @@ TERMS_EN = [
  ('h2', '12. Changes to these terms'),
  ('p', 'We may update these terms. We will tell you by email or in Sumlora at least 30 days before a change applies, and ask you to agree again when you next sign in. If you don’t agree, you can cancel before then.'),
  ('h2', '13. Law and courts'),
- ('p', 'These terms are governed by the laws of Quebec and the federal laws of Canada that apply there. Any dispute goes to the courts of the judicial district of [district], Quebec.'),
+ ('p', 'These terms are governed by the laws of Quebec and the federal laws of Canada that apply there. Any dispute goes to the courts of the judicial district of Gatineau, Quebec.'),
  ('h2', '14. Language'),
  ('p', 'The French version of these terms was given to you before you agreed to them. After seeing it, you expressly chose to be bound by this English version, as Quebec’s Charter of the French language allows. Les parties ont expressément exigé que la présente convention soit rédigée en anglais, après avoir pris connaissance de sa version française.'),
  ('h2', '15. Contact'),
@@ -230,7 +230,7 @@ TERMS_FR = [
  ('h2', '12. Modifications des présentes conditions'),
  ('p', 'Nous pouvons mettre à jour ces conditions. Nous vous en avertirons par courriel ou dans Sumlora au moins 30 jours avant l’entrée en vigueur d’une modification, et vous demanderons de les accepter de nouveau à votre prochaine connexion. Si vous n’êtes pas d’accord, vous pouvez résilier avant cette date.'),
  ('h2', '13. Lois applicables et tribunaux'),
- ('p', 'Les présentes conditions sont régies par les lois du Québec et les lois fédérales du Canada qui s’y appliquent. Tout litige relève des tribunaux du district judiciaire de [district], au Québec.'),
+ ('p', 'Les présentes conditions sont régies par les lois du Québec et les lois fédérales du Canada qui s’y appliquent. Tout litige relève des tribunaux du district judiciaire de Gatineau, au Québec.'),
  ('h2', '14. Langue'),
  ('p', 'La version française des présentes conditions vous a été remise avant que vous les acceptiez.'),
  ('h2', '15. Pour nous joindre'),

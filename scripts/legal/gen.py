@@ -1,7 +1,7 @@
 # Builds public/legal/*.html from content.py (English and French). Run: python3 scripts/legal/gen.py
 import html,re,os
 OUT='/home/claude/tally-books/public/legal'
-CO='[Corporation name] inc.'; NAME='[Your full name]'; EMAIL='shersahray@outlook.com'; ADDR='[mailing address]'
+CO='9554-2551 Québec Inc.'; NAME='Sher Sahray'; EMAIL='shersahray@outlook.com'; ADDR='290, rue North, Gatineau (Québec) J9H 6Y9'
 def inline(t):
     t=t.replace('« ','«\u00a0').replace(' »','\u00a0»').replace(' :','\u00a0:').replace(' ;','\u00a0;')
     t=html.escape(t,quote=False)
@@ -19,8 +19,8 @@ def render(blocks):
             head,rows=b[1],b[2]
             o.append('<div class="tbl"><table><thead><tr>'+''.join(f'<th>{inline(h)}</th>' for h in head)+'</tr></thead><tbody>'+''.join('<tr>'+''.join(f'<td>{inline(c)}</td>' for c in r)+'</tr>' for r in rows)+'</tbody></table></div>')
     return '\n'.join(o)
-UI={'en':{'terms':'Terms of service','privacy':'Privacy policy','dpa':'Data agreement for firms','other':'Français','draft':'<b>Draft.</b> These documents are still being reviewed and may change. You’ll be asked to agree again when the final version is published.','eff':'Effective date: [date]','lang':'en','foot':f'Questions? Write to {EMAIL}.'},
-    'fr':{'terms':'Conditions d’utilisation','privacy':'Politique de confidentialité','dpa':'Entente sur les données pour les cabinets','other':'English','draft':'<b>Version provisoire.</b> Ces documents sont en cours de révision et pourraient changer. On vous demandera de les accepter de nouveau quand la version définitive sera publiée.','eff':'Date d’entrée en vigueur : [date]','lang':'fr','foot':f'Des questions? Écrivez à {EMAIL}.'}}
+UI={'en':{'terms':'Terms of service','privacy':'Privacy policy','dpa':'Data agreement for firms','other':'Français','draft':'<b>Draft.</b> These documents are still being reviewed and may change. You’ll be asked to agree again when the final version is published.','eff':'Effective date: December 1, 2026','lang':'en','foot':f'Questions? Write to {EMAIL}.'},
+    'fr':{'terms':'Conditions d’utilisation','privacy':'Politique de confidentialité','dpa':'Entente sur les données pour les cabinets','other':'English','draft':'<b>Version provisoire.</b> Ces documents sont en cours de révision et pourraient changer. On vous demandera de les accepter de nouveau quand la version définitive sera publiée.','eff':'Date d’entrée en vigueur : 1er décembre 2026','lang':'fr','foot':f'Des questions? Écrivez à {EMAIL}.'}}
 FILES={'terms':'terms','privacy':'privacy','dpa':'data-agreement'}
 def page(lang,key,blocks):
     u=UI[lang];suf='-fr' if lang=='fr' else ''
