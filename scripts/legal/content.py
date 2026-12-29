@@ -1,4 +1,4 @@
-CO = '[Corporation name] inc.'
+CO = '9554-2551 Québec Inc.'
 NAME = '[Your full name]'
 EMAIL = 'shersahray@outlook.com'
 ADDR = '[mailing address]'

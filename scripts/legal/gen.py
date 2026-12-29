@@ -1,7 +1,7 @@
 # Builds public/legal/*.html from content.py (English and French). Run: python3 scripts/legal/gen.py
 import html,re,os
 OUT='/home/claude/tally-books/public/legal'
-CO='[Corporation name] inc.'; NAME='[Your full name]'; EMAIL='shersahray@outlook.com'; ADDR='[mailing address]'
+CO='9554-2551 Québec Inc.'; NAME='[Your full name]'; EMAIL='shersahray@outlook.com'; ADDR='[mailing address]'
 def inline(t):
     t=t.replace('« ','«\u00a0').replace(' »','\u00a0»').replace(' :','\u00a0:').replace(' ;','\u00a0;')
     t=html.escape(t,quote=False)
