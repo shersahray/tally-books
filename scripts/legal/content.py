@@ -1,6 +1,6 @@
 CO = '9554-2551 Québec Inc.'
 NAME = 'Sher Sahray'
-EMAIL = 'shersahray@outlook.com'
+EMAIL = 'info@sumlora.ca'
 ADDR = '290, rue North, Gatineau (Québec) J9H 6Y9'
 
 PRIVACY_EN = [
