@@ -74,7 +74,8 @@ test('Every province produces sensible deductions', () => {
 
 test('Refuses pay dates without loaded rates, and remittance due dates', () => {
   assert.ok(P.calc({ date: '2027-01-15', prov: 'ON', gross: 1000 }).employee.cpp > 0);
-  assert.throws(() => P.calc({ date: '2027-01-15', prov: 'QC', gross: 1000 }), /aren't loaded/);
+  assert.ok(P.calc({ date: '2027-01-15', prov: 'QC', gross: 1000 }).employee.qpp > 0);
+  assert.throws(() => P.calc({ date: '2028-01-15', prov: 'QC', gross: 1000 }), /aren't loaded/);
   assert.throws(() => P.calc({ date: '2099-01-15', prov: 'ON', gross: 1000 }), /aren't loaded/);
   assert.equal(P.remittanceDue('2026-09-30'), '2026-10-15');
   assert.equal(P.remittanceDue('2026-12-31'), '2027-01-15');
@@ -517,4 +518,13 @@ test('ROE electronic deadline follows interruption dates including monthly earli
   assert.equal(P.roeDue('biweekly','2026-03-01','2026-03-11'),'2026-03-16');
   assert.equal(P.roeDue('monthly','','2026-03-31'),'');
   assert.equal(P.roeDue('monthly','2026-02-30','2026-03-31'),'');
+});
+
+test('2027: Quebec brackets, deduction for workers, year-end limits and the WSIB maximum', () => {
+  const t = P.tableFor('2027-01-15', 'QC');
+  assert.deepEqual(t.qc.A, [0, 56055, 112105, 136410]);
+  assert.equal(t.qc.bpa, 19549);
+  assert.equal(t.qc.employmentDeduction.max, 1495);
+  assert.equal(P.YEAR_LIMITS[2027].cntMax, 106000);
+  assert.equal(P.WSIB_MAX[2027], 126700);
 });

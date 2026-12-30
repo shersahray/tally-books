@@ -3,7 +3,7 @@
  *
  * Works in the browser (window.TallyPayroll) and in Node (require) so the tests can check it.
  *
- * Rates: July–December 2026; 2027 outside Quebec (CRA T4127, 124th edition).
+ * Rates: July–December 2026 and January–December 2027.
  *   - Federal, provincial (outside Quebec), CPP, CPP2, EI: CRA T4127 "Payroll Deductions Formulas",
  *     123rd edition, effective July 1, 2026 (Option 1, annualized tax on regular pay).
  *   - QPP, QPP2, QPIP, Quebec EI rate: Revenu Québec / Retraite Québec 2026 rates.
@@ -56,9 +56,11 @@
     }
   };
 
-  // CRA T4127, 124th edition, chapter 8. Quebec provincial formulas remain unavailable.
+  // CRA T4127, 124th edition, chapter 8. Quebec: Revenu Québec "Employers: Principal Changes for 2027"
+  // (brackets, rates, basic amount, deduction for workers). K is derived from the brackets; the TP-1015.F
+  // formula method is assumed unchanged from 2026 and still needs checking against WebRAS.
   const Y2027 = {
-    label: 'January–December 2027 (outside Quebec)', edition: 124,
+    label: 'January–December 2027', edition: 124,
     from: '2027-01-01', to: '2027-12-31',
     cpp: { ympe: 76700, exemption: 3500, rate: .0575, baseRate: .0475, max: 4209, baseMaxCredit: 3477 },
     qpp: { ympe: 76700, exemption: 3500, rate: .063, baseRate: .053, max: 4611.60, baseMaxCredit: 3879.60 },
@@ -80,7 +82,10 @@
       SK: { A:[0,55950,159856], V:[.105,.125,.145], K:[0,1119,4316], bpa:21411 },
       YT: { A:[0,60044,120088,186157,500000], V:[.064,.09,.109,.128,.15], K:[0,1561,3843,7380,18380], bpa:null, ceaRate:.064 }
     },
-    qc: null
+    qc: {
+      A: [0, 56055, 112105, 136410], T: [.14, .19, .24, .2575], K: [0, 2802.75, 8408, 10795.18],
+      bpa: 19549, creditRate: 0.14, employmentDeduction: { rate: 0.06, max: 1495 }
+    }
   };
   const TABLES = [Y2026H2, Y2027];
   const FREQUENCIES = { weekly: 52, biweekly: 26, semimonthly: 24, monthly: 12 };
@@ -283,9 +288,9 @@
       const regIncome = P * (regular - F - CSAreg);
       qcTax = r2(qcYear(regIncome, P * regular) / P + num(input.extraQcTax));
       if (bonus > 0) {
-        // Revenu Québec: 7% when the year's pay with the bonus is $18,952 or less; otherwise the difference.
+        // Revenu Québec: 7% when the year's pay with the bonus is the basic amount or less; otherwise the difference.
         const yearPay = P * regular + B1 + bonus;
-        qcBonus = yearPay <= 18952 ? r2(bonus * 0.07)
+        qcBonus = yearPay <= q.bpa ? r2(bonus * 0.07)
           : r2(pos(qcYear(regIncome + B1 + bonus - CSAb, yearPay) - qcYear(regIncome + B1, P * regular + B1)));
         qcTax = r2(qcTax + qcBonus);
       }
@@ -478,7 +483,7 @@
      Box rules from CRA's "Filling out the T4 slip" and Revenu Québec's RL-1 guide (RL-1.G).
      A separate T4 (and RL-1) is made for each province an employee worked in during the year. */
   const YEAR_LIMITS = {
-    2027: { ympe: 76700, yampe: 87400, exemption: 3500, cppRate: .0575, cppMax: 4209, qppRate: .063, qppMax: 4611.60, cpp2Rate: .04, eiMax: 70800, eiRate: .0164, eiRateQc: .0129, qpipMax: 106000, qpipRate: .0043, cntRate: null, cntMax: null },
+    2027: { ympe: 76700, yampe: 87400, exemption: 3500, cppRate: .0575, cppMax: 4209, qppRate: .063, qppMax: 4611.60, cpp2Rate: .04, eiMax: 70800, eiRate: .0164, eiRateQc: .0129, qpipMax: 106000, qpipRate: .0043, cntRate: 0.0006, cntMax: 106000 },
     2026: { ympe: 74600, yampe: 85000, exemption: 3500, cppRate: 0.0595, cppMax: 4230.45, qppRate: 0.063, qppMax: 4479.30, cpp2Rate: 0.04,
       eiMax: 68900, eiRate: 0.0163, eiRateQc: 0.013, qpipMax: 103000, qpipRate: 0.0043, cntRate: 0.0006, cntMax: 103000 },
   };
@@ -1021,7 +1026,7 @@
      capped at the year's maximum (WSIB 2026: $121,700). Reporting and payment: monthly (the last day of the
      next month), quarterly (the last day of the month after the quarter) or annually (April 30 of the next year).
      Other provinces' boards work the same way with their own rates and maximums. */
-  const WSIB_MAX = { 2026: 121700 };
+  const WSIB_MAX = { 2026: 121700, 2027: 126700 };
   /** The premium on one pay: { insurable (capped), premium }. `ytd` is the worker's insurable earnings so far this year. */
   function wsibPremium({ earnings, ytd = 0, max, rate }) {
     const cap = num(max) > 0 ? num(max) : Infinity;
