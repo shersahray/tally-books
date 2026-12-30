@@ -38,6 +38,13 @@ example 2 do.
   are frozen at 2026 levels.
 - Add the January–June 2026 table if pay runs before July 2026 ever need recalculating.
 
+## Added for 2027 (December 29, 2026)
+
+- Quebec 2027: brackets, rates, basic amount and deduction for workers, from Revenu Québec "Employers: Principal
+  Changes for 2027". Labour standards maximum $106,000 (rate kept at 0.06%). WSIB maximum $126,700.
+- **Not verified:** the TP-1015.F 2027-01 PDF couldn't be read automatically. The bracket constants K are derived
+  from the brackets and the method is assumed unchanged. Compare with WebRAS before any live Quebec pay run.
+
 ## Still open (from the code review)
 
 Medium:

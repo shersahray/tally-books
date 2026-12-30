@@ -74,7 +74,8 @@ const hourlyRate=(e,P)=>e.payType==='hourly'?+e.rate||0:(+e.hours>0?r2((+e.rate|
 /* ---------- workers' compensation (WSIB) ----------
    Set up in Settings → Payroll: the account number, a rate per $100 of insurable earnings for each rate group, the
    year's maximum insurable earnings and how often to report. Each pay run works out the employer's premium. */
-const wsibCfg=()=>{const w=payCfg().wsib||{};return{on:!!w.on,account:w.account||'',freq:w.freq||'quarterly',max:w.max===''||w.max==null?(PR.WSIB_MAX[+today().slice(0,4)]||''):+w.max,groups:w.groups||[]}};
+// The maximum left blank follows the year of the pay date.
+const wsibCfg=(date=today())=>{const w=payCfg().wsib||{};return{on:!!w.on,account:w.account||'',freq:w.freq||'quarterly',max:w.max===''||w.max==null?(PR.WSIB_MAX[+date.slice(0,4)]||''):+w.max,groups:w.groups||[]}};
 /** The rate group for an employee: theirs, or the company's first. null when they aren't covered. */
 function wsibGroup(e){const w=wsibCfg();if(!w.on||!w.groups.length||e.wsibGroup==='none')return null;return w.groups.find(g=>g.id===e.wsibGroup)||w.groups[0]}
 
@@ -514,7 +515,7 @@ function payRunForm(){
     if(allowance)l.allowance=allowance;
     // Workers' compensation: the employer's premium on this pay, insurable earnings capped at the year's maximum.
     const wg=wsibGroup(e);
-    if(wg){const ytd=ytdFor(e.id,{payDate:($('#rDate',f).value||today())+'~'},false).wsib||0;const p=PR.wsibPremium({earnings:gross,ytd,max:wsibCfg().max,rate:wg.rate});l.wsib={group:wg.id,rate:+wg.rate||0,...p}}
+    if(wg){const ytd=ytdFor(e.id,{payDate:($('#rDate',f).value||today())+'~'},false).wsib||0;const p=PR.wsibPremium({earnings:gross,ytd,max:wsibCfg($('#rDate',f).value||today()).max,rate:wg.rate});l.wsib={group:wg.id,rate:+wg.rate||0,...p}}
     if(Object.keys(benefits).length)l.benefits=benefits;
     if(vm!=='salary'){l.vacMode=vm;l.vacRate=vacRateFor(e,$('#rDate',f).value).rate;l.vacPay=vacPay;if(vm==='accrue')l.vacAccrued=g('[data-vacacc]')}
     if(box.querySelector('[data-final]').checked)l.final=true;
@@ -876,7 +877,7 @@ function payrollSettingsPanel(){
     <label class="check"><input type="checkbox" id="psWsibOn" ${wsibCfg().on?'checked':''}> <span>Work out workers’ compensation premiums on each pay run</span></label>
     <div data-wsib class="fields">${fld('psWsibAcct','Account number',`<input type="text" id="psWsibAcct" maxlength="30" value="${esc(wsibCfg().account)}" translate="no">`)}
       ${fld('psWsibFreq','Reporting and paying',`<select id="psWsibFreq">${[['monthly','Monthly'],['quarterly','Quarterly'],['annual','Once a year']].map(([k,l])=>`<option value="${k}" ${wsibCfg().freq===k?'selected':''}>${l}</option>`).join('')}</select><span class="hint">WSIB: monthly for payroll of ${money(1000000)} or more, quarterly from ${money(20000)}, once a year under ${money(20000)}.</span>`)}
-      ${fld('psWsibMax','Maximum insurable earnings (per worker, per year)',`<input type="number" id="psWsibMax" min="0" step="0.01" value="${esc(c.wsib?.max??'')}" placeholder="${PR.WSIB_MAX[+today().slice(0,4)]||''}"><span class="hint">Blank = WSIB’s maximum for the year (${money(PR.WSIB_MAX[2026])} in 2026). Other provinces: enter your board’s.</span>`)}</div>
+      ${fld('psWsibMax','Maximum insurable earnings (per worker, per year)',`<input type="number" id="psWsibMax" min="0" step="0.01" value="${esc(c.wsib?.max??'')}" placeholder="${PR.WSIB_MAX[+today().slice(0,4)]||''}"><span class="hint">Blank = WSIB’s maximum for the year (${money(PR.WSIB_MAX[2026])} in 2026, ${money(PR.WSIB_MAX[2027])} in 2027). Other provinces: enter your board’s.</span>`)}</div>
     <div data-wsib><div class="flabel" style="margin-bottom:6px">Rate groups</div><div class="muted" style="font-size:12.5px;margin-bottom:6px">Most employers have one. The rate is per $100 of insurable earnings, from your premium rate notice. Choose each employee’s group on their page.</div>
       <div data-wsibgroups>${(wsibCfg().groups.length?wsibCfg().groups:[{id:'g1',name:'',code:'',rate:''}]).map(wsibGroupRow).join('')}</div>
       <button type="button" class="btn sm ghost" data-wsibadd>+ Add a rate group</button></div>
