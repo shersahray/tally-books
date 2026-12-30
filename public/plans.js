@@ -54,9 +54,9 @@
   const THRIVE = THRIVE_ALL.filter(k => !soon(k));
   /*
    * Early access: the server's administrator can let a firm try a coming-soon feature before it launches (its own firm,
-   * to test on real books). Only features listed here can be tried early; payroll can't.
+   * to test on real books). Only features listed here can be tried early.
    */
-  const EARLY = ['yearEndFiles'];
+  const EARLY = ['payroll', 'yearEndFiles'];
   const early = (key, list) => EARLY.includes(key) && Array.isArray(list) && list.includes(key);
   // cents: the default monthly price per company (the server's administrator can change it in Settings).
   const PLANS = {

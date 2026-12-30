@@ -26,27 +26,31 @@ const P = require(${JSON.stringify(path.join(__dirname, '..', 'public', 'plans.j
   const out = {};
   out.before = (await req('PUT', '/api/c/' + co + '/records/engagements/y1', file)).status;
   const firms = (await req('GET', '/api/firms')).json, me = { id: firms.myFirm };
-  out.payrollEarly = (await req('PUT', '/api/firms/' + me.id, { early: ['payroll'] })).status;
+  out.unknownEarly = (await req('PUT', '/api/firms/' + me.id, { early: ['ai'] })).status;
   out.early = (await req('PUT', '/api/firms/' + me.id, { early: ['yearEndFiles'] })).status;
   out.firmEarly = (await req('GET', '/api/auth/me')).json.user.firmEarly;
   out.after = (await req('PUT', '/api/c/' + co + '/records/engagements/y1', file)).status;
   out.seen = (await req('GET', '/api/c/' + co + '/state')).json.engagements.length;
   out.payroll = (await req('PUT', '/api/c/' + co + '/records/employees/e1', { name: 'Ann', province: 'ON' })).status;
   out.planCheck = [P.featureOn('seed', {}, 'yearEndFiles', {}, ['yearEndFiles']), P.featureOn('thrive', {}, 'yearEndFiles', {}, []), P.featureOn('thrive', {}, 'payroll', {}, ['payroll'])];
+  out.payrollOn = (await req('PUT', '/api/firms/' + me.id, { early: ['payroll'] })).status;
+  out.payrollAfter = (await req('PUT', '/api/c/' + co + '/records/employees/e1', { name: 'Ann', prov: 'ON', payType: 'salary', rate: 52000, freq: 'biweekly' })).status;
   console.log(JSON.stringify(out));
   await server.shutdown(); fs.rmSync(dir, { recursive: true, force: true }); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });`;
 
-test('a firm can try year-end files early; everyone else (and payroll) stays coming soon', () => {
+test('a firm can try year-end files early; payroll stays off until it is ticked for the firm', () => {
   const env = { ...process.env }; delete env.SUMLORA_YEAREND; delete env.SUMLORA_PAYROLL;
   const r = JSON.parse(execFileSync(process.execPath, ['-e', script], { env, encoding: 'utf8' }).trim().split('\n').pop());
   assert.equal(r.before, 403, 'coming soon');
-  assert.equal(r.payrollEarly, 400, 'payroll can’t be tried early');
+  assert.equal(r.unknownEarly, 400, 'only listed features can be tried early');
   assert.equal(r.early, 200);
   assert.deepEqual(r.firmEarly, ['yearEndFiles']);
   assert.equal(r.after, 200, 'on for this firm');
   assert.equal(r.seen, 1);
   assert.equal(r.payroll, 403, 'payroll still coming soon');
-  assert.deepEqual(r.planCheck, [true, false, false], 'early access works on any plan, only for the firm that has it, and never for payroll');
+  assert.deepEqual(r.planCheck, [true, false, true], 'early access works on any plan, and only for the firm that has it');
+  assert.equal(r.payrollOn, 200);
+  assert.equal(r.payrollAfter, 200, 'payroll on once ticked for this firm');
 });
 
